@@ -1,0 +1,338 @@
+[
+  {
+    "id": "washington-d-c",
+    "name": "Washington, D.C.",
+    "country": "United States",
+    "lat": 38.9072,
+    "lng": -77.0369,
+    "timezone": "America/New_York"
+  },
+  {
+    "id": "fairfax",
+    "name": "Fairfax",
+    "country": "United States",
+    "lat": 38.8462,
+    "lng": -77.3064,
+    "timezone": "America/New_York"
+  },
+  {
+    "id": "new-york",
+    "name": "New York",
+    "country": "United States",
+    "lat": 40.7128,
+    "lng": -74.006,
+    "timezone": "America/New_York"
+  },
+  {
+    "id": "miami",
+    "name": "Miami",
+    "country": "United States",
+    "lat": 25.7617,
+    "lng": -80.1918,
+    "timezone": "America/New_York"
+  },
+  {
+    "id": "chicago",
+    "name": "Chicago",
+    "country": "United States",
+    "lat": 41.8781,
+    "lng": -87.6298,
+    "timezone": "America/Chicago"
+  },
+  {
+    "id": "denver",
+    "name": "Denver",
+    "country": "United States",
+    "lat": 39.7392,
+    "lng": -104.9903,
+    "timezone": "America/Denver"
+  },
+  {
+    "id": "los-angeles",
+    "name": "Los Angeles",
+    "country": "United States",
+    "lat": 34.0522,
+    "lng": -118.2437,
+    "timezone": "America/Los_Angeles"
+  },
+  {
+    "id": "seattle",
+    "name": "Seattle",
+    "country": "United States",
+    "lat": 47.6062,
+    "lng": -122.3321,
+    "timezone": "America/Los_Angeles"
+  },
+  {
+    "id": "anchorage",
+    "name": "Anchorage",
+    "country": "United States",
+    "lat": 61.2181,
+    "lng": -149.9003,
+    "timezone": "America/Anchorage"
+  },
+  {
+    "id": "honolulu",
+    "name": "Honolulu",
+    "country": "United States",
+    "lat": 21.3069,
+    "lng": -157.8583,
+    "timezone": "Pacific/Honolulu"
+  },
+  {
+    "id": "toronto",
+    "name": "Toronto",
+    "country": "Canada",
+    "lat": 43.6532,
+    "lng": -79.3832,
+    "timezone": "America/Toronto"
+  },
+  {
+    "id": "vancouver",
+    "name": "Vancouver",
+    "country": "Canada",
+    "lat": 49.2827,
+    "lng": -123.1207,
+    "timezone": "America/Vancouver"
+  },
+  {
+    "id": "mexico-city",
+    "name": "Mexico City",
+    "country": "Mexico",
+    "lat": 19.4326,
+    "lng": -99.1332,
+    "timezone": "America/Mexico_City"
+  },
+  {
+    "id": "bogota",
+    "name": "Bogotá",
+    "country": "Colombia",
+    "lat": 4.711,
+    "lng": -74.0721,
+    "timezone": "America/Bogota"
+  },
+  {
+    "id": "sao-paulo",
+    "name": "São Paulo",
+    "country": "Brazil",
+    "lat": -23.5505,
+    "lng": -46.6333,
+    "timezone": "America/Sao_Paulo"
+  },
+  {
+    "id": "buenos-aires",
+    "name": "Buenos Aires",
+    "country": "Argentina",
+    "lat": -34.6037,
+    "lng": -58.3816,
+    "timezone": "America/Argentina/Buenos_Aires"
+  },
+  {
+    "id": "ushuaia",
+    "name": "Ushuaia",
+    "country": "Argentina",
+    "lat": -54.8019,
+    "lng": -68.303,
+    "timezone": "America/Argentina/Ushuaia"
+  },
+  {
+    "id": "reykjavik",
+    "name": "Reykjavík",
+    "country": "Iceland",
+    "lat": 64.1466,
+    "lng": -21.9426,
+    "timezone": "Atlantic/Reykjavik"
+  },
+  {
+    "id": "london",
+    "name": "London",
+    "country": "United Kingdom",
+    "lat": 51.5074,
+    "lng": -0.1278,
+    "timezone": "Europe/London"
+  },
+  {
+    "id": "paris",
+    "name": "Paris",
+    "country": "France",
+    "lat": 48.8566,
+    "lng": 2.3522,
+    "timezone": "Europe/Paris"
+  },
+  {
+    "id": "madrid",
+    "name": "Madrid",
+    "country": "Spain",
+    "lat": 40.4168,
+    "lng": -3.7038,
+    "timezone": "Europe/Madrid"
+  },
+  {
+    "id": "rome",
+    "name": "Rome",
+    "country": "Italy",
+    "lat": 41.9028,
+    "lng": 12.4964,
+    "timezone": "Europe/Rome"
+  },
+  {
+    "id": "berlin",
+    "name": "Berlin",
+    "country": "Germany",
+    "lat": 52.52,
+    "lng": 13.405,
+    "timezone": "Europe/Berlin"
+  },
+  {
+    "id": "stockholm",
+    "name": "Stockholm",
+    "country": "Sweden",
+    "lat": 59.3293,
+    "lng": 18.0686,
+    "timezone": "Europe/Stockholm"
+  },
+  {
+    "id": "tromso",
+    "name": "Tromsø",
+    "country": "Norway",
+    "lat": 69.6492,
+    "lng": 18.9553,
+    "timezone": "Europe/Oslo"
+  },
+  {
+    "id": "longyearbyen",
+    "name": "Longyearbyen",
+    "country": "Svalbard",
+    "lat": 78.2232,
+    "lng": 15.6267,
+    "timezone": "Arctic/Longyearbyen"
+  },
+  {
+    "id": "istanbul",
+    "name": "Istanbul",
+    "country": "Türkiye",
+    "lat": 41.0082,
+    "lng": 28.9784,
+    "timezone": "Europe/Istanbul"
+  },
+  {
+    "id": "moscow",
+    "name": "Moscow",
+    "country": "Russia",
+    "lat": 55.7558,
+    "lng": 37.6173,
+    "timezone": "Europe/Moscow"
+  },
+  {
+    "id": "cairo",
+    "name": "Cairo",
+    "country": "Egypt",
+    "lat": 30.0444,
+    "lng": 31.2357,
+    "timezone": "Africa/Cairo"
+  },
+  {
+    "id": "lagos",
+    "name": "Lagos",
+    "country": "Nigeria",
+    "lat": 6.5244,
+    "lng": 3.3792,
+    "timezone": "Africa/Lagos"
+  },
+  {
+    "id": "nairobi",
+    "name": "Nairobi",
+    "country": "Kenya",
+    "lat": -1.2921,
+    "lng": 36.8219,
+    "timezone": "Africa/Nairobi"
+  },
+  {
+    "id": "cape-town",
+    "name": "Cape Town",
+    "country": "South Africa",
+    "lat": -33.9249,
+    "lng": 18.4241,
+    "timezone": "Africa/Johannesburg"
+  },
+  {
+    "id": "dubai",
+    "name": "Dubai",
+    "country": "United Arab Emirates",
+    "lat": 25.2048,
+    "lng": 55.2708,
+    "timezone": "Asia/Dubai"
+  },
+  {
+    "id": "tehran",
+    "name": "Tehran",
+    "country": "Iran",
+    "lat": 35.6892,
+    "lng": 51.389,
+    "timezone": "Asia/Tehran"
+  },
+  {
+    "id": "mumbai",
+    "name": "Mumbai",
+    "country": "India",
+    "lat": 19.076,
+    "lng": 72.8777,
+    "timezone": "Asia/Kolkata"
+  },
+  {
+    "id": "singapore",
+    "name": "Singapore",
+    "country": "Singapore",
+    "lat": 1.3521,
+    "lng": 103.8198,
+    "timezone": "Asia/Singapore"
+  },
+  {
+    "id": "bangkok",
+    "name": "Bangkok",
+    "country": "Thailand",
+    "lat": 13.7563,
+    "lng": 100.5018,
+    "timezone": "Asia/Bangkok"
+  },
+  {
+    "id": "beijing",
+    "name": "Beijing",
+    "country": "China",
+    "lat": 39.9042,
+    "lng": 116.4074,
+    "timezone": "Asia/Shanghai"
+  },
+  {
+    "id": "seoul",
+    "name": "Seoul",
+    "country": "South Korea",
+    "lat": 37.5665,
+    "lng": 126.978,
+    "timezone": "Asia/Seoul"
+  },
+  {
+    "id": "tokyo",
+    "name": "Tokyo",
+    "country": "Japan",
+    "lat": 35.6762,
+    "lng": 139.6503,
+    "timezone": "Asia/Tokyo"
+  },
+  {
+    "id": "sydney",
+    "name": "Sydney",
+    "country": "Australia",
+    "lat": -33.8688,
+    "lng": 151.2093,
+    "timezone": "Australia/Sydney"
+  },
+  {
+    "id": "auckland",
+    "name": "Auckland",
+    "country": "New Zealand",
+    "lat": -36.8485,
+    "lng": 174.7633,
+    "timezone": "Pacific/Auckland"
+  }
+]

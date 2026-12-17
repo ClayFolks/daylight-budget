@@ -1,0 +1,74 @@
+[
+  {
+    "id": "morning-walk",
+    "when": "short",
+    "title": "Catch the morning light",
+    "text": "If the sun comes up before work, a 10-minute walk outside soon after sunrise is the easiest way to get daylight on a short winter day."
+  },
+  {
+    "id": "lunch-outside",
+    "when": "short",
+    "title": "Move lunch outdoors",
+    "text": "On short days, solar noon is when the light is strongest. Taking your break near solar noon gives you the brightest part of the day."
+  },
+  {
+    "id": "window-seat",
+    "when": "short",
+    "title": "Sit by a window",
+    "text": "Indoor light is much dimmer than daylight. If you can, put your desk or study spot near a window."
+  },
+  {
+    "id": "weekend-bank",
+    "when": "short",
+    "title": "Bank it on the weekend",
+    "text": "If your workdays leave almost no free daylight, plan outdoor time on weekend mornings, when you get the whole day."
+  },
+  {
+    "id": "plan-commute",
+    "when": "short",
+    "title": "Commute in the light",
+    "text": "Shifting your schedule by 15 to 30 minutes can sometimes move your commute out of the dark. Use the budget to compare."
+  },
+  {
+    "id": "evening-golden",
+    "when": "long",
+    "title": "Use the golden hour",
+    "text": "On long days, the hour before sunset is warm, soft and usually cooler. It's good for a run, a walk or photos."
+  },
+  {
+    "id": "early-heat",
+    "when": "long",
+    "title": "Beat the heat early",
+    "text": "In summer, the hours after sunrise are the coolest daylight. Do hard outdoor tasks then."
+  },
+  {
+    "id": "blackout",
+    "when": "long",
+    "title": "Protect your sleep",
+    "text": "When sunset is late, dark curtains help keep bright evenings from pushing your bedtime back."
+  },
+  {
+    "id": "after-work-adventure",
+    "when": "long",
+    "title": "Plan an after-work adventure",
+    "text": "If you have more than two hours of daylight after work, that's enough for a hike, a bike ride or a picnic on a weeknight."
+  },
+  {
+    "id": "track-gain",
+    "when": "any",
+    "title": "Watch the minutes add up",
+    "text": "Day length changes fastest near the equinoxes and slowest near the solstices. Check the year chart to see where you are."
+  },
+  {
+    "id": "twilight",
+    "when": "any",
+    "title": "Count civil twilight",
+    "text": "For about 20 to 40 minutes before sunrise and after sunset, the sky is bright enough for most outdoor activities."
+  },
+  {
+    "id": "travel",
+    "when": "any",
+    "title": "Compare cities",
+    "text": "Planning a trip? Compare day lengths. Tromsø gets no sunrise in December, while Singapore gets about 12 hours every day of the year."
+  }
+]

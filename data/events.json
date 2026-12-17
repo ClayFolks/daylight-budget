@@ -1,0 +1,102 @@
+[
+  {
+    "date": "2026-03-20",
+    "type": "march-equinox",
+    "name": "March equinox"
+  },
+  {
+    "date": "2026-06-21",
+    "type": "june-solstice",
+    "name": "June solstice"
+  },
+  {
+    "date": "2026-09-23",
+    "type": "september-equinox",
+    "name": "September equinox"
+  },
+  {
+    "date": "2026-12-21",
+    "type": "december-solstice",
+    "name": "December solstice"
+  },
+  {
+    "date": "2027-03-20",
+    "type": "march-equinox",
+    "name": "March equinox"
+  },
+  {
+    "date": "2027-06-21",
+    "type": "june-solstice",
+    "name": "June solstice"
+  },
+  {
+    "date": "2027-09-23",
+    "type": "september-equinox",
+    "name": "September equinox"
+  },
+  {
+    "date": "2027-12-22",
+    "type": "december-solstice",
+    "name": "December solstice"
+  },
+  {
+    "date": "2028-03-20",
+    "type": "march-equinox",
+    "name": "March equinox"
+  },
+  {
+    "date": "2028-06-20",
+    "type": "june-solstice",
+    "name": "June solstice"
+  },
+  {
+    "date": "2028-09-22",
+    "type": "september-equinox",
+    "name": "September equinox"
+  },
+  {
+    "date": "2028-12-21",
+    "type": "december-solstice",
+    "name": "December solstice"
+  },
+  {
+    "date": "2029-03-20",
+    "type": "march-equinox",
+    "name": "March equinox"
+  },
+  {
+    "date": "2029-06-21",
+    "type": "june-solstice",
+    "name": "June solstice"
+  },
+  {
+    "date": "2029-09-22",
+    "type": "september-equinox",
+    "name": "September equinox"
+  },
+  {
+    "date": "2029-12-21",
+    "type": "december-solstice",
+    "name": "December solstice"
+  },
+  {
+    "date": "2030-03-20",
+    "type": "march-equinox",
+    "name": "March equinox"
+  },
+  {
+    "date": "2030-06-21",
+    "type": "june-solstice",
+    "name": "June solstice"
+  },
+  {
+    "date": "2030-09-22",
+    "type": "september-equinox",
+    "name": "September equinox"
+  },
+  {
+    "date": "2030-12-21",
+    "type": "december-solstice",
+    "name": "December solstice"
+  }
+]

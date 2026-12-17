@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "Daylight Budget",
+    "slug": "daylight-budget",
+    "version": "1.0.0",
+    "description": "See how much daylight you really get around your work or school day, anywhere on Earth. Made by Farbod Yekta.",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0f1b3d"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.clayfolks.daylightbudget"
+    },
+    "android": {
+      "package": "com.clayfolks.daylightbudget",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#0f1b3d"
+      }
+    },
+    "web": {
+      "favicon": "./assets/icon.png"
+    }
+  }
+}

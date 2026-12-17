@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f1b3d"/><stop offset=".6" stop-color="#2c3e86"/><stop offset="1" stop-color="#f2a541"/></linearGradient>
+    <radialGradient id="sun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff1c1"/><stop offset=".6" stop-color="#ffb347"/><stop offset="1" stop-color="#ff8a3d"/></radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#sky)"/>
+  <path d="M76 330 A180 180 0 0 1 436 330" fill="none" stroke="#ffffff" stroke-opacity=".35" stroke-width="10" stroke-dasharray="4 22" stroke-linecap="round"/>
+  <circle cx="256" cy="300" r="86" fill="url(#sun)"/>
+  <rect x="0" y="330" width="512" height="182" fill="#0f1b3d" opacity=".9"/>
+  <rect x="96" y="370" width="320" height="22" rx="11" fill="#ffffff" opacity=".2"/>
+  <rect x="96" y="370" width="190" height="22" rx="11" fill="#ffb347"/>
+  <rect x="96" y="414" width="220" height="14" rx="7" fill="#ffffff" opacity=".18"/>
+</svg>

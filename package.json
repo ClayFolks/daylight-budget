@@ -1,0 +1,24 @@
+{
+  "name": "daylight-budget",
+  "version": "1.0.0",
+  "private": true,
+  "description": "See how much daylight you really get around your work or school day, anywhere on Earth.",
+  "license": "MIT",
+  "type": "module",
+  "homepage": "https://clayfolks.github.io/daylight-budget/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ClayFolks/daylight-budget.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node api/server.js",
+    "sync": "node scripts/sync-data.mjs",
+    "test": "node --test \"tests/**/*.test.mjs\""
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

@@ -1,5 +1,5 @@
 /* Daylight Budget service worker: app shell cache-first, data network-first. */
-const VERSION = "daylight-v1";
+const VERSION = "daylight-v2";
 const SHELL = [
   "./",
   "index.html",
@@ -7,6 +7,7 @@ const SHELL = [
   "js/app.js",
   "js/sun.js",
   "js/data.js",
+  "js/pro-gate.js",
   "data/cities.json",
   "data/events.json",
   "data/tips.json",

@@ -39,7 +39,7 @@ test("index.html uses only relative asset paths", function () {
 
 test("credit line only appears in the app manifests", function () {
   const credit = ["Made", "by", "Farbod", "Yekta"].join(" ");
-  const allowed = new Set(["web/manifest.webmanifest", "mobile/app.json"]);
+  const allowed = new Set(["web/manifest.webmanifest", "mobile/app.json", "web/js/pro-gate.js"]);
   const hits = [];
   (function walk(dir) {
     readdirSync(dir).forEach(function (name) {

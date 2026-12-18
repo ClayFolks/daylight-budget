@@ -1,6 +1,20 @@
 import * as sun from "./sun.js";
 import * as data from "./data.js";
 
+/* ---------- Free vs Pro ----------
+ * Free: today's light (day length, sunrise, sunset, dawn, dusk, solar noon), 24-hour timeline, city picker and Near me.
+ * Pro (license key): daylight budget, year curve, season countdown, golden-hour details, cross-check and tips.
+ */
+const gate = window.ClayFolksGate;
+let pro = null;
+function isPro() { return !!(pro && pro.isUnlocked()); }
+function unlock(feature) { if (pro) pro.requirePro(feature); }
+
+function lockedCard(cls, title, text) {
+  return '<section class="card ' + cls + ' cf-locked-card" data-cf-locked="1" data-cf-feature="' + esc(title) + '">' +
+    "<h2>" + esc(title) + " " + gate.pill + "</h2>" + gate.panel(title + " is part of Pro", text) + "</section>";
+}
+
 const app = document.getElementById("app");
 const citySelect = document.getElementById("city");
 const modeBadge = document.getElementById("mode");
@@ -112,17 +126,23 @@ async function render() {
       "<p>" + (t.polar ? (t.polar === "night" ? "Polar night: the sun stays below the horizon all day." : "Midnight sun: it's daylight around the clock.")
         : "of daylight today, from " + esc(t.sunriseLocal) + " to " + esc(t.sunsetLocal) + ".") + "</p>" +
       '<div class="pills"><span class="pill">' + (delta >= 0 ? "☀︎ " : "☾ ") + esc(sun.formatDelta(delta)) + " vs yesterday</span>" +
-        (next ? '<span class="pill">' + esc(next.name) + (next.daysAway === 0 ? " is today" : " in " + next.daysAway + " day" + (next.daysAway === 1 ? "" : "s")) + "</span>" : "") +
+        (next ? (isPro()
+          ? '<span class="pill">' + esc(next.name) + (next.daysAway === 0 ? " is today" : " in " + next.daysAway + " day" + (next.daysAway === 1 ? "" : "s")) + "</span>"
+          : '<span class="pill cf-pill-locked" data-cf-locked="1" data-cf-feature="Season countdown" role="button" tabindex="0" title="Season countdown is a Pro feature">Season countdown ' + gate.pill + "</span>") : "") +
         '<span class="pill">' + (t.noonAltitude >= 0 ? "Sun peaks at " + esc(t.noonAltitude) + "° high" : "Sun stays " + esc(Math.abs(t.noonAltitude)) + "° below the horizon") + "</span></div>" +
       timelineHtml(t, tz) +
     "</section>" +
     '<div class="grid">' +
       '<section class="card span-12"><h2>Today’s light</h2><div class="times">' +
-        [["Dawn", t.dawnLocal, "#3b4a8c"], ["Sunrise", t.sunriseLocal, "#ff8a3d"], ["Golden hour ends", t.goldenMorningEndLocal, "#f2a541"],
-         ["Solar noon", t.solarNoonLocal, "#e8b500"], ["Golden hour starts", t.goldenEveningStartLocal, "#f2a541"], ["Sunset", t.sunsetLocal, "#e4572e"], ["Dusk", t.duskLocal, "#3b4a8c"]]
+        (isPro()
+          ? [["Dawn", t.dawnLocal, "#3b4a8c"], ["Sunrise", t.sunriseLocal, "#ff8a3d"], ["Golden hour ends", t.goldenMorningEndLocal, "#f2a541"],
+             ["Solar noon", t.solarNoonLocal, "#e8b500"], ["Golden hour starts", t.goldenEveningStartLocal, "#f2a541"], ["Sunset", t.sunsetLocal, "#e4572e"], ["Dusk", t.duskLocal, "#3b4a8c"]]
+          : [["Dawn", t.dawnLocal, "#3b4a8c"], ["Sunrise", t.sunriseLocal, "#ff8a3d"],
+             ["Solar noon", t.solarNoonLocal, "#e8b500"], ["Sunset", t.sunsetLocal, "#e4572e"], ["Dusk", t.duskLocal, "#3b4a8c"]])
           .map(function (r) { return '<div class="time" style="--c:' + r[2] + '"><small>' + r[0] + "</small><b>" + esc(r[1]) + "</b></div>"; }).join("") +
+        (isPro() ? "" : '<div class="time cf-time-locked" data-cf-locked="1" data-cf-feature="Golden-hour details" role="button" tabindex="0" style="--c:#f2a541;cursor:pointer"><small>Golden hour</small><b>' + gate.pill + "</b></div>") +
       "</div></section>" +
-      '<section class="card span-7" id="budget"><h2>Your daylight budget</h2>' +
+      (isPro() ? '<section class="card span-7" id="budget"><h2>Your daylight budget</h2>' +
         '<div class="form">' +
           '<label>Start<input type="time" id="start" value="' + esc(state.settings.start) + '"></label>' +
           '<label>End<input type="time" id="end" value="' + esc(state.settings.end) + '"></label>' +
@@ -144,14 +164,22 @@ async function render() {
             '<div class="stack" style="height:' + h + '%"><i style="height:' + fill + '%"></i></div><b>' + DAY_NAMES[d.weekday] + "</b></div>";
         }).join("") + "</div>" +
         '<div class="legend"><span style="--k:linear-gradient(var(--gold),var(--sun))">Free daylight</span><span style="--k:color-mix(in srgb, var(--day) 30%, var(--bg))">Daylight while working or commuting</span></div>' +
-      "</section>" +
-      '<section class="card span-5 chart"><h2>Day length in ' + year + "</h2>" + yearChart(profile, today) +
-        '<p class="muted">Shortest: ' + esc(sun.formatDuration(profile.shortest.minutes)) + " (" + esc(profile.shortest.date.slice(5)) + ") · Longest: " +
-        esc(sun.formatDuration(profile.longest.minutes)) + " (" + esc(profile.longest.date.slice(5)) + ")</p></section>" +
-      '<section class="card span-7 check" id="check"><h2>Cross-check</h2><p class="muted">Asking sunrise-sunset.org…</p></section>' +
-      (tip ? '<section class="card span-5 tip"><small class="muted">Tip for today</small><h3>' + esc(tip.title) + "</h3><p>" + esc(tip.text) + "</p></section>" : "") +
+      "</section>"
+      : lockedCard("span-7", "Your daylight budget", "Work hours, commute, free daylight before and after work, the 7-day chart and verdict.")) +
+      (isPro()
+        ? '<section class="card span-5 chart"><h2>Day length in ' + year + "</h2>" + yearChart(profile, today) +
+          '<p class="muted">Shortest: ' + esc(sun.formatDuration(profile.shortest.minutes)) + " (" + esc(profile.shortest.date.slice(5)) + ") · Longest: " +
+          esc(sun.formatDuration(profile.longest.minutes)) + " (" + esc(profile.longest.date.slice(5)) + ")</p></section>"
+        : lockedCard("span-5 chart", "Day length in " + year, "The year curve of day length, with the shortest and longest days.")) +
+      (isPro()
+        ? '<section class="card span-7 check" id="check"><h2>Cross-check</h2><p class="muted">Asking sunrise-sunset.org…</p></section>'
+        : lockedCard("span-7 check", "Cross-check", "Independent sunrise and sunset check against sunrise-sunset.org.")) +
+      (tip ? (isPro()
+        ? '<section class="card span-5 tip"><small class="muted">Tip for today</small><h3>' + esc(tip.title) + "</h3><p>" + esc(tip.text) + "</p></section>"
+        : lockedCard("span-5 tip", "Tip for today", "A daily daylight tip matched to today's day length.")) : "") +
     "</div>";
 
+  if (!isPro()) return;
   wireBudget();
   crossCheck(place, today, t);
 }
@@ -214,6 +242,23 @@ function choosePlace(id) {
 }
 
 async function start() {
+  if (window.ClayFolksPro && window.ClayFolksProConfig) {
+    const cfg = window.ClayFolksProConfig;
+    pro = window.ClayFolksPro.init({
+      app: cfg.slug, buyAppUrl: cfg.buyAppUrl, buyAllUrl: cfg.buyAllUrl,
+      freeLabel: "Free · today's light",
+      onChange: function () { if (state.place) render(); }
+    });
+  }
+  document.addEventListener("click", function (e) {
+    const el = e.target.closest && e.target.closest("[data-cf-locked]");
+    if (el && !isPro()) { e.preventDefault(); e.stopPropagation(); unlock(el.getAttribute("data-cf-feature") || "This"); }
+  }, true);
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const el = e.target.closest && e.target.closest('[data-cf-locked][role="button"]');
+    if (el && !isPro()) { e.preventDefault(); unlock(el.getAttribute("data-cf-feature") || "This"); }
+  });
   const m = await data.detectMode();
   modeBadge.textContent = m === "api" ? "● Live REST API" : "● Offline JSON";
   modeBadge.className = "mode " + m;

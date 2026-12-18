@@ -6,6 +6,31 @@
 
 ![Daylight Budget home](docs/screenshots/home.png)
 
+## Free vs. Pro
+
+The web app is free for its core features (about 25–30% of the features). A one-time license key unlocks the rest.
+
+**Free for everyone:**
+
+- Today's light: day length, sunrise, sunset, dawn, dusk and solar noon
+- 24-hour light timeline
+- City picker (42 cities) and Near me
+
+**Pro unlocks:**
+
+- Your daylight budget: work hours, commute, 7-day chart and verdict
+- Year curve of day length
+- Season countdown
+- Golden-hour details
+- Independent cross-check against sunrise-sunset.org
+- Daily tips
+
+- [$4.99 App Pro License](https://payhip.com/b/AU39w)
+- [$19.99 ClayFolks All-Access Pass (All 12 Apps)](https://payhip.com/b/DQT94)
+
+To activate, click **Unlock Pro** in the app and paste the license key from your Payhip download PDF.
+The key is checked on your device, and Pro stays unlocked in that browser until you click **Clear / Lock**.
+
 ## Features
 
 - **Today's light.** Day length, change since yesterday (to the second), dawn, sunrise, golden hours, solar noon with the sun's peak height, sunset and dusk, all in the city's own time zone.

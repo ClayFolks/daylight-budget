@@ -321,3 +321,60 @@ export function serializeTimes(times, timeZone) {
   });
   return out;
 }
+
+/** Compute 24-hour daylight utilization breakdown segments for donut visualization. */
+export function daylightDonutSegments(times, timeZone, settings) {
+  const b = dayBudget(times, timeZone, settings);
+  const daylight = Math.max(0, Math.min(1440, Math.round(b.daylight || 0)));
+  const before = b.workday ? Math.max(0, Math.round(b.before || 0)) : Math.round(daylight / 2);
+  const after = b.workday ? Math.max(0, Math.round(b.after || 0)) : Math.max(0, daylight - before);
+  const indoor = Math.max(0, daylight - before - after);
+  let twilight = 0;
+  if (times && times.dawn && times.sunrise && times.sunset && times.dusk) {
+    const m = function (d) { return minutesInZone(d instanceof Date ? d : new Date(d), timeZone); };
+    twilight = Math.max(0, (m(times.sunrise) - m(times.dawn)) + (m(times.dusk) - m(times.sunset)));
+    twilight = Math.min(1440 - daylight, Math.round(twilight));
+  }
+  const night = Math.max(0, 1440 - daylight - twilight);
+  return [
+    { key: "before", label: "Morning free sun", minutes: before, color: "#f59e0b" },
+    { key: "indoor", label: "Work / indoor sun", minutes: indoor, color: "#64748b" },
+    { key: "after", label: "Evening free sun", minutes: after, color: "#ff7834" },
+    { key: "twilight", label: "Twilight", minutes: twilight, color: "#4f46e5" },
+    { key: "night", label: "Night", minutes: night, color: "#1e293b" }
+  ];
+}
+
+/** Project monthly free workday daylight across all 12 months against a daily outdoor sun goal. */
+export function seasonalGoalProjection(year, lat, lng, timeZone, settings, goalMinutes) {
+  const goal = Math.max(15, Number(goalMinutes) || 90);
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const forceWorkday = Object.assign({}, settings, { workdays: [0, 1, 2, 3, 4, 5, 6] });
+  const rows = months.map(function (label, idx) {
+    const mm = String(idx + 1).padStart(2, "0");
+    const day = year + "-" + mm + "-15";
+    const t = sunTimes(day, lat, lng);
+    const b = dayBudget(t, timeZone, forceWorkday);
+    return {
+      month: label,
+      day: day,
+      daylight: Math.round(b.daylight),
+      free: Math.round(b.free),
+      before: Math.round(b.before),
+      after: Math.round(b.after),
+      meetsGoal: Math.round(b.free) >= goal
+    };
+  });
+  const monthsMeetingGoal = rows.filter(function (r) { return r.meetsGoal; }).length;
+  return { year: year, goalMinutes: goal, monthsMeetingGoal: monthsMeetingGoal, rows: rows };
+}
+
+/** Format 12-month daylight budget projection as CSV. */
+export function formatDaylightCsv(placeName, projection) {
+  const escCsv = function (v) { return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; };
+  const header = "City,Month,Date,Total Daylight (min),Free Workday Sun (min),Before Work (min),After Work (min),Goal (min),Meets Goal";
+  const lines = (projection.rows || []).map(function (r) {
+    return [placeName, r.month, r.day, r.daylight, r.free, r.before, r.after, projection.goalMinutes, r.meetsGoal ? "Yes" : "No"].map(escCsv).join(",");
+  });
+  return [header].concat(lines).join("\n");
+}

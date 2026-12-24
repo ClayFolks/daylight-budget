@@ -18,12 +18,14 @@
       <label class="sr" for="city">City</label>
       <select id="city" aria-label="City"></select>
       <button id="locate" class="ghost" type="button" title="Use my location">◎ Near me</button>
+      <button id="theme-toggle" class="ghost icon-btn" type="button" title="Toggle light / dark theme" aria-label="Toggle color theme">◐</button>
     </div>
     <span id="mode" class="mode" title="Where the data comes from"></span>
   </header>
   <main id="app" tabindex="-1">
     <p class="loading">Measuring the sunlight…</p>
   </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <footer class="foot">
     <span>Sun times are calculated on your device with standard astronomical formulas and checked against the free sunrise-sunset.org API. Expect differences of about a minute.</span>
     <a href="https://github.com/ClayFolks/daylight-budget">Source on GitHub</a>

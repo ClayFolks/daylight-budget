@@ -59,3 +59,19 @@ test("nextEvent, pickTip and searchCities", function () {
   assert.equal(sun.searchCities(cities, "tromso")[0].id, "tromso");
   assert.equal(sun.searchCities(cities, "").length, cities.length);
 });
+
+test("daylightDonutSegments sums to 1440 minutes", () => {
+  const t = sun.sunTimes("2026-06-21", 38.9072, -77.0369);
+  const segs = sun.daylightDonutSegments(t, "America/New_York", { start: "09:00", end: "17:00", commute: 30, workdays: [0,1,2,3,4,5,6] });
+  const total = segs.reduce((a, s) => a + s.minutes, 0);
+  assert.equal(total, 1440);
+  assert.equal(segs.length, 5);
+});
+
+test("seasonalGoalProjection returns 12 monthly rows and CSV export", () => {
+  const proj = sun.seasonalGoalProjection(2026, 38.9072, -77.0369, "America/New_York", { start: "09:00", end: "17:00", commute: 30, workdays: [1,2,3,4,5] }, 90);
+  assert.equal(proj.rows.length, 12);
+  assert.ok(proj.monthsMeetingGoal >= 1);
+  const csv = sun.formatDaylightCsv("Washington, D.C.", proj);
+  assert.equal(csv.split("\n").length, 13);
+});

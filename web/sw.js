@@ -1,11 +1,12 @@
 /* Daylight Budget service worker: app shell cache-first, data network-first. */
-const VERSION = "daylight-v2";
+const VERSION = "daylight-v3-ephemeris";
 const SHELL = [
   "./",
   "index.html",
   "css/styles.css",
   "js/app.js",
   "js/sun.js",
+  "js/ephemeris.js",
   "js/data.js",
   "js/pro-gate.js",
   "data/cities.json",

@@ -1,35 +1,54 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Daylight Budget</title>
-  <meta name="description" content="See how much daylight you actually get around your work or school day, anywhere on Earth.">
-  <meta name="theme-color" content="#0f1b3d">
+  <title>Daylight Budget · Solar Ephemeris &amp; Daylight Planning Studio</title>
+  <meta name="description" content="Solar ephemeris and daylight planning studio: NOAA sunrise, sunset, twilight, golden and blue hour calculations, annual daylight curves, solar arcs, city comparison and calendar export.">
+  <meta name="theme-color" content="#0f141b">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
   <header class="topbar">
-    <a class="brand" href="./"><img src="icons/icon.svg" alt="" width="34" height="34"><span>Daylight <b>Budget</b></span></a>
-    <div class="place">
-      <label class="sr" for="city">City</label>
-      <select id="city" aria-label="City"></select>
-      <button id="locate" class="ghost" type="button" title="Use my location">◎ Near me</button>
-      <button id="theme-toggle" class="ghost icon-btn" type="button" title="Toggle light / dark theme" aria-label="Toggle color theme">◐</button>
+    <a class="brand" href="#ephemeris">
+      <img src="icons/icon.svg" alt="" width="26" height="26">
+      <span class="brand-text"><strong>Daylight Budget</strong><small>Solar Ephemeris &amp; Daylight Planning Studio</small></span>
+    </a>
+    <nav class="tabs" role="tablist" aria-label="Views">
+      <button class="tab" role="tab" data-view="ephemeris" aria-selected="true">Ephemeris</button>
+      <button class="tab" role="tab" data-view="year" aria-selected="false">Annual curve</button>
+      <button class="tab" role="tab" data-view="planner" aria-selected="false">Planner &amp; compare</button>
+      <button class="tab" role="tab" data-view="table" aria-selected="false">Tables</button>
+      <button class="tab" role="tab" data-view="export" aria-selected="false">Export</button>
+    </nav>
+    <div class="top-actions">
+      <button id="help-btn" class="small hide-mobile" type="button" title="Keyboard shortcuts (?)">?</button>
+      <button id="theme-toggle" class="small" type="button" aria-label="Toggle light and dark mode">Light</button>
+      <span id="pro-slot" class="pro-slot"></span>
     </div>
-    <span id="mode" class="mode" title="Where the data comes from"></span>
   </header>
-  <main id="app" tabindex="-1">
-    <p class="loading">Measuring the sunlight…</p>
-  </main>
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <footer class="foot">
-    <span>Sun times are calculated on your device with standard astronomical formulas and checked against the free sunrise-sunset.org API. Expect differences of about a minute.</span>
-    <a href="https://github.com/ClayFolks/daylight-budget">Source on GitHub</a>
+  <main class="workspace" id="main" tabindex="-1"><div class="view"><p class="muted">Loading…</p></div></main>
+  <footer class="statusbar">
+    <span id="status-left">NOAA solar position algorithm</span>
+    <span class="spacer"></span>
+    <span class="keys"><span><kbd>1</kbd>–<kbd>5</kbd> views</span><span><kbd>←</kbd>/<kbd>→</kbd> previous/next day</span><span><kbd>?</kbd> shortcuts</span></span>
+    <span>Copyright (c) 2026 ClayFolks</span>
   </footer>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <dialog class="help" id="help">
+    <header><h2>Keyboard shortcuts</h2><button class="small" type="button" data-close>Close</button></header>
+    <div class="body"><table>
+      <tr><td><kbd>1</kbd> … <kbd>5</kbd></td><td>Switch views</td></tr>
+      <tr><td><kbd>←</kbd> / <kbd>→</kbd></td><td>Previous / next day</td></tr>
+      <tr><td><kbd>T</kbd></td><td>Jump to today</td></tr>
+      <tr><td><kbd>D</kbd></td><td>Toggle light / dark mode</td></tr>
+      <tr><td><kbd>?</kbd></td><td>Show this list</td></tr>
+    </table></div>
+  </dialog>
   <script src="js/pro-gate.js"></script>
   <script type="module" src="js/app.js"></script>
 </body>

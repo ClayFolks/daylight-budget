@@ -1,461 +1,400 @@
-import * as sun from "./sun.js";
-import * as data from "./data.js";
+// Daylight Budget — Solar Ephemeris & Daylight Planning Studio (web application).
+import * as E from "./ephemeris.js";
 
-/* ---------- Free vs Pro ----------
- * Free: today's light (day length, sunrise, sunset, dawn, dusk, solar noon), 24-hour timeline, city picker and Near me.
- * Pro (license key): daylight budget, year curve, season countdown, golden-hour details, cross-check and tips.
- */
-const gate = window.ClayFolksGate;
-let pro = null;
-function isPro() { return !!(pro && pro.isUnlocked()); }
-function unlock(feature) { if (pro) pro.requirePro(feature); }
-
-function lockedCard(cls, title, text) {
-  return '<section class="card ' + cls + ' cf-locked-card" data-cf-locked="1" data-cf-feature="' + esc(title) + '">' +
-    "<h2>" + esc(title) + " " + gate.pill + "</h2>" + gate.panel(title + " is part of Pro", text) + "</section>";
-}
-
-const app = document.getElementById("app");
-const citySelect = document.getElementById("city");
-const modeBadge = document.getElementById("mode");
-const SETTINGS_KEY = "daylight.settings";
-const THEME_KEY = "daylight.theme";
-const COMPARE_KEY = "daylight.compare";
-const PRESETS = [
-  { label: "9–5 Office", start: "09:00", end: "17:00", commute: 30 },
-  { label: "Early 6–2", start: "06:00", end: "14:00", commute: 20 },
-  { label: "Late 11–7", start: "11:00", end: "19:00", commute: 25 },
-  { label: "Student 8–3", start: "08:00", end: "15:00", commute: 15 },
-  { label: "Remote 9–5", start: "09:00", end: "17:00", commute: 0 }
-];
-const CITY_KEY = "daylight.city";
-const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const VIEWS = ["ephemeris", "year", "planner", "table", "export"];
+const LS = { theme: "dlb_theme", place: "dlb_place_v1", custom: "dlb_custom_places_v1" };
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const state = {
-  cities: [],
-  events: [],
-  tips: [],
-  place: null,
-  settings: loadSettings()
+  cities: [], view: "ephemeris",
+  place: null, placeB: null,
+  day: null, hour12: false,
+  workStart: "09:00", workEnd: "17:00", commute: 30,
+  tableMode: "month",
+  exportRange: "month", exportGolden: true,
+  pro: null,
 };
 
-function loadSettings() {
-  const fallback = { start: "09:00", end: "17:00", commute: 30, workdays: [1, 2, 3, 4, 5], goal: 90 };
-  try { return Object.assign(fallback, JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}")); } catch (e) { return fallback; }
+function isPro() { return !!(state.pro && state.pro.isUnlocked()); }
+function requirePro(f) { if (isPro()) return true; if (state.pro && state.pro.requirePro) state.pro.requirePro(f); return false; }
+function load(k, fb) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch { return fb; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("show"), 2200); }
+function download(name, text, type) {
+  const blob = new Blob([text], { type: type || "text/plain;charset=utf-8" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+function localToday(tz) {
+  try { return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()); }
+  catch { return new Date().toISOString().slice(0, 10); }
+}
+const fm = (m) => E.formatMinutes(m, state.hour12);
+function clockToMin(s) { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ""); return m ? +m[1] * 60 + +m[2] : 0; }
+function placeName(p) { return p.name + (p.country && !p.name.includes(p.country) ? ", " + p.country : ""); }
+function coordText(p) { return Math.abs(p.lat).toFixed(4) + "° " + (p.lat >= 0 ? "N" : "S") + ", " + Math.abs(p.lng).toFixed(4) + "° " + (p.lng >= 0 ? "E" : "W"); }
+
+function allPlaces() {
+  return state.cities.concat(load(LS.custom, []));
+}
+function findPlace(id) { return allPlaces().find((p) => p.id === id); }
+
+function placeControls(which) {
+  const p = which === "B" ? state.placeB : state.place;
+  const opts = allPlaces().map((c) => '<option value="' + esc(c.id) + '"' + (p && c.id === p.id ? " selected" : "") + ">" + esc(placeName(c)) + "</option>").join("");
+  return '<label class="inline">' + (which === "B" ? "City B" : "Location") + ' <select data-place="' + which + '">' + opts + '<option value="__custom"' + (p && p.custom ? " selected" : "") + ">Custom coordinates…</option></select></label>";
 }
 
-function saveSettings() {
-  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings)); } catch (e) { /* ignore */ }
+function locationPanel() {
+  const p = state.place;
+  return '<section class="panel"><div class="body toolbar loc-bar">' + placeControls("A") +
+    '<label class="inline">Date <input type="date" id="day" value="' + esc(state.day) + '"></label>' +
+    '<button class="small" type="button" data-day-step="-1" aria-label="Previous day">‹</button><button class="small" type="button" data-today>Today</button><button class="small" type="button" data-day-step="1" aria-label="Next day">›</button>' +
+    '<button class="small" type="button" data-locate>Use my location</button>' +
+    '<label class="inline"><input type="checkbox" id="hour12"' + (state.hour12 ? " checked" : "") + "> 12-hour clock</label>" +
+    '<span class="spacer" style="flex:1"></span><span class="sub muted">' + esc(coordText(p)) + " · " + esc(p.timezone) + "</span>" +
+    (p.custom ? '<span class="toolbar custom-coords"><label class="inline">Lat <input type="number" id="clat" step="0.0001" min="-90" max="90" value="' + p.lat + '"></label><label class="inline">Lon <input type="number" id="clng" step="0.0001" min="-180" max="180" value="' + p.lng + '"></label><label class="inline">Time zone <input type="text" id="ctz" value="' + esc(p.timezone) + '" style="width:150px"></label><button class="small" type="button" data-apply-custom>Apply</button></span>' : "") +
+    "</div></section>";
 }
 
-function esc(v) {
-  return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
+/* ---------------- charts ---------------- */
 
-function toDate(iso) { return iso ? new Date(iso) : null; }
-
-function showToast(msg) {
-  const el = document.getElementById("toast");
-  if (!el) return;
-  el.textContent = msg;
-  el.classList.add("show");
-  clearTimeout(showToast._t);
-  showToast._t = setTimeout(function () { el.classList.remove("show"); }, 2400);
-}
-
-function downloadFile(filename, content, mime) {
-  const blob = new Blob([content], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url; a.download = filename;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-}
-
-function initTheme() {
-  try {
-    const saved = localStorage.getItem(THEME_KEY);
-    if (saved === "light" || saved === "dark") document.documentElement.setAttribute("data-theme", saved);
-  } catch (e) {}
-  const btn = document.getElementById("theme-toggle");
-  if (btn) btn.addEventListener("click", function () {
-    const cur = document.documentElement.getAttribute("data-theme");
-    const sysDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const next = cur === "dark" ? "light" : cur === "light" ? "dark" : (sysDark ? "light" : "dark");
-    document.documentElement.setAttribute("data-theme", next);
-    try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
-    showToast("Theme: " + next);
-  });
-}
-
-function solarArcSvg(t, tz) {
-  const W = 680, H = 122, horizonY = 92;
-  const m = function (iso) { return iso ? sun.minutesInZone(new Date(iso), tz) : null; };
-  const rise = m(t.sunrise) ?? 360, set = m(t.sunset) ?? 1080, noon = m(t.solarNoon) ?? 720;
-  const nowMin = sun.minutesInZone(new Date(), tz);
-  const xOf = function (min) { return 24 + (Math.max(0, Math.min(1440, min)) / 1440) * (W - 48); };
-  const rx = xOf(rise), sx = xOf(set), nx = xOf(noon), curX = xOf(nowMin);
-  const peakY = Math.max(18, horizonY - Math.max(18, Math.min(70, (t.noonAltitude || 35) * 0.85)));
-  const isDay = nowMin >= rise && nowMin <= set;
-  const frac = isDay && set > rise ? (nowMin - rise) / (set - rise) : 0;
-  const curY = isDay ? horizonY - Math.sin(frac * Math.PI) * (horizonY - peakY) : horizonY + 12;
-  return '<div class="solar-arc-wrap"><svg class="solar-arc" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="24-hour solar arc">' +
-    '<defs><linearGradient id="arcFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffd86b" stop-opacity="0.55"/><stop offset="100%" stop-color="#ffd86b" stop-opacity="0.02"/></linearGradient></defs>' +
-    '<line x1="16" y1="' + horizonY + '" x2="' + (W - 16) + '" y2="' + horizonY + '" stroke="rgba(255,255,255,.28)" stroke-dasharray="4 4"/>' +
-    '<path d="M ' + rx.toFixed(1) + ' ' + horizonY + ' Q ' + nx.toFixed(1) + ' ' + (peakY - (horizonY - peakY) * 0.65).toFixed(1) + ' ' + sx.toFixed(1) + ' ' + horizonY + '" fill="url(#arcFill)" stroke="#ffd86b" stroke-width="2.5"/>' +
-    '<circle cx="' + curX.toFixed(1) + '" cy="' + curY.toFixed(1) + '" r="7" fill="' + (isDay ? "#ffd86b" : "#94a3b8") + '" stroke="#fff" stroke-width="2"/>' +
-    '<text x="' + rx.toFixed(1) + '" y="' + (horizonY + 16) + '" text-anchor="middle" font-size="10" fill="rgba(255,255,255,.8)">Sunrise ' + esc(t.sunriseLocal) + '</text>' +
-    '<text x="' + nx.toFixed(1) + '" y="' + Math.max(12, peakY - 4) + '" text-anchor="middle" font-size="10" fill="#ffd86b">Noon ' + esc(t.solarNoonLocal) + '</text>' +
-    '<text x="' + sx.toFixed(1) + '" y="' + (horizonY + 16) + '" text-anchor="middle" font-size="10" fill="rgba(255,255,255,.8)">Sunset ' + esc(t.sunsetLocal) + '</text>' +
-    '</svg></div>';
-}
-
-function donutSvg(segments) {
-  const r = 54, cx = 70, cy = 70, C = 2 * Math.PI * r;
-  let offset = 0;
-  const circles = segments.map(function (s) {
-    const len = (s.minutes / 1440) * C;
-    const out = '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="' + s.color + '" stroke-width="18" stroke-dasharray="' + len.toFixed(2) + ' ' + (C - len).toFixed(2) + '" stroke-dashoffset="' + (-offset).toFixed(2) + '" transform="rotate(-90 ' + cx + ' ' + cy + ')"/>';
-    offset += len;
-    return out;
-  }).join("");
-  const freeMin = (segments[0] ? segments[0].minutes : 0) + (segments[2] ? segments[2].minutes : 0);
-  return '<svg viewBox="0 0 140 140" width="140" height="140" role="img" aria-label="24-hour daylight breakdown">' +
-    circles +
-    '<text x="70" y="66" text-anchor="middle" font-size="14" font-weight="800" fill="var(--ink)">' + esc(sun.formatDuration(freeMin)) + '</text>' +
-    '<text x="70" y="83" text-anchor="middle" font-size="9.5" fill="var(--muted)">free sun</text>' +
-    '</svg>';
-}
-
-function goalProjectionSvg(proj) {
-  const W = 520, H = 160, padL = 28, padB = 24, padT = 16;
-  const maxVal = Math.max(proj.goalMinutes * 1.2, ...proj.rows.map(function (r) { return r.free; }), 120);
-  const bw = (W - padL - 12) / 12;
-  const yOf = function (v) { return padT + (1 - v / maxVal) * (H - padT - padB); };
-  const goalY = yOf(proj.goalMinutes);
-  const bars = proj.rows.map(function (r, i) {
-    const x = padL + i * bw + 4;
-    const y = yOf(r.free);
-    const h = Math.max(2, H - padB - y);
-    return '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + (bw - 8).toFixed(1) + '" height="' + h.toFixed(1) + '" rx="4" fill="' + (r.meetsGoal ? "var(--good)" : "var(--gold)") + '"/>' +
-      '<text x="' + (x + (bw - 8) / 2).toFixed(1) + '" y="' + (H - 7) + '" text-anchor="middle" font-size="10" fill="var(--muted)">' + r.month + '</text>';
-  }).join("");
-  return '<svg class="proj-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Monthly free daylight vs goal">' +
-    bars +
-    '<line x1="' + padL + '" y1="' + goalY.toFixed(1) + '" x2="' + (W - 8) + '" y2="' + goalY.toFixed(1) + '" stroke="var(--sun)" stroke-width="2" stroke-dasharray="4 4"/>' +
-    '<text x="' + (W - 10) + '" y="' + Math.max(11, goalY - 4).toFixed(1) + '" text-anchor="end" font-size="10" font-weight="700" fill="var(--sun)">Goal ' + esc(sun.formatDuration(proj.goalMinutes)) + '</text>' +
-    '</svg>';
-}
-
-
-function pct(minutes) { return Math.max(0, Math.min(100, (minutes / 1440) * 100)); }
-
-function seg(fromMin, toMin, color) {
-  if (toMin <= fromMin) return "";
-  return '<i class="seg" style="left:' + pct(fromMin) + "%;width:" + (pct(toMin) - pct(fromMin)) + "%;background:" + color + '"></i>';
-}
-
-function timelineHtml(t, tz) {
-  const m = function (iso) { return iso ? sun.minutesInZone(new Date(iso), tz) : null; };
-  let bars = "";
-  if (t.polar === "day") bars = seg(0, 1440, "var(--day)");
-  else if (t.polar !== "night") {
-    const dawn = m(t.dawn), rise = m(t.sunrise), gEnd = m(t.goldenMorningEnd), gStart = m(t.goldenEveningStart), set = m(t.sunset), dusk = m(t.dusk);
-    if (dawn != null && rise != null) bars += seg(dawn, rise, "var(--twilight)");
-    if (rise != null && set != null) bars += seg(rise, set, "var(--day)");
-    if (rise != null && gEnd != null) bars += seg(rise, gEnd, "var(--gold)");
-    if (gStart != null && set != null) bars += seg(gStart, set, "var(--gold)");
-    if (set != null && dusk != null) bars += seg(set, dusk, "var(--twilight)");
+function arcSvg(p, day) {
+  const W = 760, H = 300, padL = 44, padR = 16, padT = 16, padB = 30;
+  const x = (m) => padL + (m / 1440) * (W - padL - padR);
+  const yMin = -24, yMax = 90;
+  const y = (el) => padT + ((yMax - Math.max(yMin, Math.min(yMax, el))) / (yMax - yMin)) * (H - padT - padB);
+  let s = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Solar elevation over 24 hours">';
+  const bands = [[-4, 6, "rgba(217,164,65,.16)"], [-6, -4, "rgba(76,141,255,.16)"], [-18, -6, "rgba(120,130,160,.10)"]];
+  for (const [lo, hi, col] of bands) s += '<rect x="' + padL + '" y="' + y(hi).toFixed(1) + '" width="' + (W - padL - padR) + '" height="' + (y(lo) - y(hi)).toFixed(1) + '" fill="' + col + '"/>';
+  for (let el = -20; el <= 90; el += 10) {
+    s += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y(el).toFixed(1) + '" y2="' + y(el).toFixed(1) + '" stroke="' + (el === 0 ? "var(--line-strong)" : "var(--line)") + '"/>';
+    s += '<text x="' + (padL - 6) + '" y="' + (y(el) + 3).toFixed(1) + '" font-size="10" text-anchor="end">' + el + "°</text>";
   }
-  const nowMin = sun.minutesInZone(new Date(), tz);
-  return '<div class="timeline" aria-label="Today\u2019s light, midnight to midnight"><div class="track">' + bars +
-    '<i class="now" style="left:' + pct(nowMin) + '%" title="Now"></i></div>' +
-    '<div class="ticks"><span>12 AM</span><span>6 AM</span><span>Noon</span><span>6 PM</span><span>12 AM</span></div></div>';
+  for (let h = 0; h <= 24; h += 3) {
+    s += '<text x="' + x(h * 60).toFixed(1) + '" y="' + (H - 10) + '" font-size="10" text-anchor="middle">' + String(h).padStart(2, "0") + ":00</text>";
+  }
+  const pts = [];
+  for (let m = 0; m <= 1440; m += 5) pts.push([x(m), y(E.solarPosition(day, m, p.lat, p.lng, p.timezone).elevation)]);
+  s += '<path d="M ' + pts.map((q) => q[0].toFixed(1) + " " + q[1].toFixed(1)).join(" L ") + '" fill="none" stroke="var(--warn)" stroke-width="2"/>';
+  const e = E.ephemeris(day, p.lat, p.lng, p.timezone);
+  if (e.solarNoon != null) {
+    const nx = x(((e.solarNoon % 1440) + 1440) % 1440);
+    s += '<line x1="' + nx.toFixed(1) + '" x2="' + nx.toFixed(1) + '" y1="' + padT + '" y2="' + (H - padB) + '" stroke="var(--accent)" stroke-dasharray="3 3"/>';
+    s += '<text x="' + (nx + 4).toFixed(1) + '" y="' + (padT + 10) + '" font-size="10" style="fill:var(--accent)">solar noon ' + esc(fm(e.solarNoon)) + "</text>";
+  }
+  s += "</svg>";
+  return s;
 }
 
-function yearChart(profile, today) {
-  const W = 720, H = 230, P = { l: 44, r: 12, t: 14, b: 26 };
-  const days = profile.days;
-  const polar = profile.shortest.minutes < 1 || profile.longest.minutes > 1439;
-  const lo = polar ? 0 : Math.max(0, Math.floor((profile.shortest.minutes - 60) / 120) * 120);
-  const hi = polar ? 1440 : Math.min(1440, Math.ceil((profile.longest.minutes + 60) / 120) * 120);
-  const x = function (i) { return P.l + (i / (days.length - 1)) * (W - P.l - P.r); };
-  const y = function (v) { return P.t + (1 - (v - lo) / (hi - lo)) * (H - P.t - P.b); };
-  let line = "";
-  days.forEach(function (d, i) { line += (i ? "L" : "M") + x(i).toFixed(1) + " " + y(d.minutes).toFixed(1); });
-  const area = line + "L" + x(days.length - 1) + " " + y(lo) + "L" + x(0) + " " + y(lo) + "Z";
-  let grid = "";
-  for (let v = lo; v <= hi; v += 120) {
-    grid += '<line x1="' + P.l + '" x2="' + (W - P.r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="currentColor" opacity=".12"/>' +
-      '<text class="axis" x="' + (P.l - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + v / 60 + "h</text>";
+function yearSvg(places, year) {
+  const W = 900, H = 340, padL = 52, padR = 16, padT = 14, padB = 32;
+  const n = E.daysInYear(year);
+  const x = (i) => padL + (i / (n - 1)) * (W - padL - padR);
+  const y = (mins) => padT + (1 - mins / 1440) * (H - padT - padB);
+  let s = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Annual daylight curve">';
+  for (let h = 0; h <= 24; h += 4) {
+    s += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y(h * 60).toFixed(1) + '" y2="' + y(h * 60).toFixed(1) + '" stroke="var(--line)"/>';
+    s += '<text x="' + (padL - 6) + '" y="' + (y(h * 60) + 3).toFixed(1) + '" font-size="10" text-anchor="end">' + h + " h</text>";
   }
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  let labels = "";
-  days.forEach(function (d, i) {
-    if (d.date.slice(8) === "01") labels += '<text class="axis" x="' + x(i) + '" y="' + (H - 6) + '">' + months[Number(d.date.slice(5, 7)) - 1] + "</text>";
-  });
-  const ti = days.findIndex(function (d) { return d.date === today; });
-  const marker = ti >= 0
-    ? '<line x1="' + x(ti) + '" x2="' + x(ti) + '" y1="' + P.t + '" y2="' + y(lo) + '" stroke="var(--sun)" stroke-dasharray="4 4"/>' +
-      '<circle cx="' + x(ti) + '" cy="' + y(days[ti].minutes) + '" r="6" fill="var(--sun)" stroke="#fff" stroke-width="2"/>'
-    : "";
-  return '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Day length through the year">' +
-    '<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb347" stop-opacity=".55"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></linearGradient></defs>' +
-    grid + '<path d="' + area + '" fill="url(#g)"/><path d="' + line + '" fill="none" stroke="#f08a24" stroke-width="2.5"/>' + labels + marker + "</svg>";
-}
-
-async function render() {
-  const place = state.place;
-  const tz = place.timezone;
-  const today = sun.todayIn(tz);
-  const year = Number(today.slice(0, 4));
-  const results = await Promise.all([
-    data.sunFor(place, today),
-    data.sunFor(place, sun.addDays(today, -1)),
-    data.yearFor(place, year),
-    data.budgetFor(place, today, state.settings)
-  ]);
-  const t = results[0], y = results[1], profile = results[2], week = results[3];
-  const delta = t.dayLength - y.dayLength;
-  const next = sun.nextEvent(state.events, today);
-  const tip = sun.pickTip(state.tips, t.dayLength, today);
-  const todayBudget = week.days[0];
-  let savedCompareId = "london";
-  try { savedCompareId = localStorage.getItem(COMPARE_KEY) || (place.id === "london" ? "tokyo" : "london"); } catch (e) {}
-  const compareCity = state.cities.find(function (c) { return c.id === savedCompareId; }) || state.cities.find(function (c) { return c.id !== place.id; }) || place;
-  const compareTimes = await data.sunFor(compareCity, sun.todayIn(compareCity.timezone));
-  const rawTodaySun = sun.sunTimes(today, place.lat, place.lng);
-  const donutSegs = sun.daylightDonutSegments(rawTodaySun, tz, state.settings);
-  const projection = sun.seasonalGoalProjection(year, place.lat, place.lng, tz, state.settings, state.settings.goal || 90);
-  const name = place.name + (place.country ? ", " + place.country : "");
-
-  const headline = t.polar === "night" ? "No sunrise today" : t.polar === "day" ? "The sun never sets today" : sun.formatDuration(t.dayLength);
-  app.innerHTML =
-    '<section class="hero"><div class="orb"></div><small>' + esc(name) + " · " + esc(today) + "</small>" +
-      "<h1>" + esc(headline) + "</h1>" +
-      "<p>" + (t.polar ? (t.polar === "night" ? "Polar night: the sun stays below the horizon all day." : "Midnight sun: it's daylight around the clock.")
-        : "of daylight today, from " + esc(t.sunriseLocal) + " to " + esc(t.sunsetLocal) + ".") + "</p>" +
-      '<div class="pills"><span class="pill">' + (delta >= 0 ? "☀︎ " : "☾ ") + esc(sun.formatDelta(delta)) + " vs yesterday</span>" +
-        (next ? (isPro()
-          ? '<span class="pill">' + esc(next.name) + (next.daysAway === 0 ? " is today" : " in " + next.daysAway + " day" + (next.daysAway === 1 ? "" : "s")) + "</span>"
-          : '<span class="pill cf-pill-locked" data-cf-locked="1" data-cf-feature="Season countdown" role="button" tabindex="0" title="Season countdown is a Pro feature">Season countdown ' + gate.pill + "</span>") : "") +
-        '<span class="pill">' + (t.noonAltitude >= 0 ? "Sun peaks at " + esc(t.noonAltitude) + "° high" : "Sun stays " + esc(Math.abs(t.noonAltitude)) + "° below the horizon") + "</span></div>" +
-      solarArcSvg(t, tz) + timelineHtml(t, tz) +
-    "</section>" +
-    '<div class="grid">' +
-      '<section class="card span-12"><h2>Today’s light</h2><div class="times">' +
-        (isPro()
-          ? [["Dawn", t.dawnLocal, "#3b4a8c"], ["Sunrise", t.sunriseLocal, "#ff8a3d"], ["Golden hour ends", t.goldenMorningEndLocal, "#f2a541"],
-             ["Solar noon", t.solarNoonLocal, "#e8b500"], ["Golden hour starts", t.goldenEveningStartLocal, "#f2a541"], ["Sunset", t.sunsetLocal, "#e4572e"], ["Dusk", t.duskLocal, "#3b4a8c"]]
-          : [["Dawn", t.dawnLocal, "#3b4a8c"], ["Sunrise", t.sunriseLocal, "#ff8a3d"],
-             ["Solar noon", t.solarNoonLocal, "#e8b500"], ["Sunset", t.sunsetLocal, "#e4572e"], ["Dusk", t.duskLocal, "#3b4a8c"]])
-          .map(function (r) { return '<div class="time" style="--c:' + r[2] + '"><small>' + r[0] + "</small><b>" + esc(r[1]) + "</b></div>"; }).join("") +
-        (isPro() ? "" : '<div class="time cf-time-locked" data-cf-locked="1" data-cf-feature="Golden-hour details" role="button" tabindex="0" style="--c:#f2a541;cursor:pointer"><small>Golden hour</small><b>' + gate.pill + "</b></div>") +
-      "</div></section>" +
-      (isPro() ? '<section class="card span-7" id="budget"><h2>Your daylight budget</h2>' +
-        '<div class="presets" role="group" aria-label="Schedule presets">' +
-        PRESETS.map(function (p) {
-          const active = state.settings.start === p.start && state.settings.end === p.end && Number(state.settings.commute) === p.commute;
-          return '<button type="button" class="preset-btn' + (active ? " active" : "") + '" data-preset="' + esc(p.start + "|" + p.end + "|" + p.commute) + '">' + esc(p.label) + "</button>";
-        }).join("") + "</div>" +
-        '<div class="form">' +
-          '<label>Start<input type="time" id="start" value="' + esc(state.settings.start) + '"></label>' +
-          '<label>End<input type="time" id="end" value="' + esc(state.settings.end) + '"></label>' +
-          '<label>Commute (min, each way)<input type="number" id="commute" min="0" max="240" step="5" value="' + esc(state.settings.commute) + '"></label>' +
-        "</div>" +
-        '<div class="days" role="group" aria-label="Workdays">' + DAY_NAMES.map(function (d, i) {
-          return '<button type="button" data-day="' + i + '" aria-pressed="' + (state.settings.workdays.indexOf(i) !== -1) + '">' + d + "</button>";
-        }).join("") + "</div>" +
-        '<div class="big-numbers">' +
-          "<div><b>" + (todayBudget.workday ? esc(sun.formatDuration(todayBudget.before)) : "—") + "</b><small>free before work today</small></div>" +
-          "<div><b>" + (todayBudget.workday ? esc(sun.formatDuration(todayBudget.after)) : "—") + "</b><small>free after work today</small></div>" +
-          "<div><b>" + esc(sun.formatDuration(week.workdayFree)) + "</b><small>free on workdays, next 7 days</small></div>" +
-        "</div>" +
-        '<p class="verdict">' + esc(week.verdict) + "</p>" +
-        '<div class="week">' + week.days.map(function (d) {
-          const h = Math.max(4, (d.daylight / 1440) * 100);
-          const fill = d.daylight ? (d.free / d.daylight) * 100 : 0;
-          return '<div class="col" title="' + esc(sun.formatDuration(d.free)) + ' free of ' + esc(sun.formatDuration(d.daylight)) + '"><span>' + esc(sun.formatDuration(d.free)) + "</span>" +
-            '<div class="stack" style="height:' + h + '%"><i style="height:' + fill + '%"></i></div><b>' + DAY_NAMES[d.weekday] + "</b></div>";
-        }).join("") + "</div>" +
-        '<div class="legend"><span style="--k:linear-gradient(var(--gold),var(--sun))">Free daylight</span><span style="--k:color-mix(in srgb, var(--day) 30%, var(--bg))">Daylight while working or commuting</span></div>' +
-        '<div class="goal-row"><label for="goal-slider"><b>Daily outdoor sun goal:</b> <span id="goal-val">' + esc(sun.formatDuration(state.settings.goal || 90)) + '</span></label>' +
-          '<input id="goal-slider" type="range" min="30" max="240" step="15" value="' + esc(state.settings.goal || 90) + '"></div>' +
-        '<div class="donut-row">' + donutSvg(donutSegs) + '<div class="donut-legend">' +
-          donutSegs.map(function (s) { return '<div><span><i style="background:' + s.color + '"></i>' + esc(s.label) + '</span><b>' + esc(sun.formatDuration(s.minutes)) + '</b></div>'; }).join("") +
-        '</div></div>' +
-        '<div class="export-row"><button type="button" class="btn-sm primary" id="export-csv">Export 12-Month CSV</button><button type="button" class="btn-sm" id="export-json">Export Schedule JSON</button></div>' +
-      "</section>"
-      : lockedCard("span-7", "Your daylight budget", "Work hours, commute, free daylight before and after work, the 7-day chart and verdict.")) +
-      (isPro()
-        ? '<section class="card span-5 chart"><h2>Day length in ' + year + "</h2>" + yearChart(profile, today) +
-          '<p class="muted">Shortest: ' + esc(sun.formatDuration(profile.shortest.minutes)) + " (" + esc(profile.shortest.date.slice(5)) + ") · Longest: " +
-          esc(sun.formatDuration(profile.longest.minutes)) + " (" + esc(profile.longest.date.slice(5)) + ")</p>" +
-          '<h3 style="margin:14px 0 4px;font-size:1rem">Seasonal Goal Projection (' + projection.monthsMeetingGoal + '/12 months hit goal)</h3>' +
-          goalProjectionSvg(projection) + "</section>"
-        : lockedCard("span-5 chart", "Day length in " + year, "The year curve of day length, with the shortest and longest days.")) +
-      (isPro()
-        ? '<section class="card span-7 check" id="check"><h2>Cross-check</h2><p class="muted">Asking sunrise-sunset.org…</p></section>'
-        : lockedCard("span-7 check", "Cross-check", "Independent sunrise and sunset check against sunrise-sunset.org.")) +
-      (tip ? (isPro()
-        ? '<section class="card span-5 tip"><small class="muted">Tip for today</small><h3>' + esc(tip.title) + "</h3><p>" + esc(tip.text) + "</p></section>"
-        : lockedCard("span-5 tip", "Tip for today", "A daily daylight tip matched to today's day length.")) : "") +
-    '<section class="card span-12" id="compare-card"><h2>City Daylight Comparator</h2>' +
-        '<div class="goal-row"><label for="compare-city">Compare <b>' + esc(place.name) + '</b> against:</label>' +
-          '<select id="compare-city" style="padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)">' +
-            state.cities.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === compareCity.id ? " selected" : "") + '>' + esc(c.name) + " · " + esc(c.country) + "</option>"; }).join("") +
-          '</select></div>' +
-        '<div class="compare-grid">' +
-          '<div class="compare-stat"><small>' + esc(place.name) + ' today</small><b>' + esc(sun.formatDuration(t.dayLength)) + '</b><small>' + esc(t.sunriseLocal) + ' → ' + esc(t.sunsetLocal) + '</small></div>' +
-          '<div class="compare-stat"><small>' + esc(compareCity.name) + ' today</small><b>' + esc(sun.formatDuration(compareTimes.dayLength)) + '</b><small>' + esc(compareTimes.sunriseLocal) + ' → ' + esc(compareTimes.sunsetLocal) + '</small></div>' +
-          '<div class="compare-stat"><small>Daylight difference</small><b>' + esc(sun.formatDelta(t.dayLength - compareTimes.dayLength)) + '</b><small>' + (t.dayLength >= compareTimes.dayLength ? esc(place.name) + ' has more sun today' : esc(compareCity.name) + ' has more sun today') + '</small></div>' +
-        '</div></section>' + "</div>";
-  const cmpSel = document.getElementById("compare-city");
-  if (cmpSel) cmpSel.addEventListener("change", function (e) { try { localStorage.setItem(COMPARE_KEY, e.target.value); } catch (err) {} render(); });
-
-  if (!isPro()) return;
-  state._lastProj = projection;
-  wireBudget();
-  crossCheck(place, today, t);
-}
-
-function wireBudget() {
-  app.querySelectorAll("[data-preset]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      const parts = btn.getAttribute("data-preset").split("|");
-      state.settings.start = parts[0];
-      state.settings.end = parts[1];
-      state.settings.commute = Number(parts[2]) || 0;
-      saveSettings();
-      showToast("Applied preset: " + btn.textContent);
-      render();
-    });
-  });
-  const goalSlider = document.getElementById("goal-slider");
-  if (goalSlider) {
-    goalSlider.addEventListener("input", function (e) {
-      state.settings.goal = Number(e.target.value) || 90;
-      const gv = document.getElementById("goal-val");
-      if (gv) gv.textContent = sun.formatDuration(state.settings.goal);
-    });
-    goalSlider.addEventListener("change", function () { saveSettings(); render(); });
+  for (let m = 0; m < 12; m++) {
+    const i = Math.round((Date.UTC(year, m, 1) - Date.UTC(year, 0, 1)) / 86400000);
+    s += '<text x="' + x(i).toFixed(1) + '" y="' + (H - 12) + '" font-size="10">' + months[m] + "</text>";
   }
-  const csvBtn = document.getElementById("export-csv");
-  if (csvBtn) csvBtn.addEventListener("click", function () {
-    if (!state._lastProj) return;
-    downloadFile("daylight-budget-" + state.place.id + ".csv", sun.formatDaylightCsv(state.place.name, state._lastProj), "text/csv;charset=utf-8");
-    showToast("Exported 12-month CSV");
-  });
-  const jsonBtn = document.getElementById("export-json");
-  if (jsonBtn) jsonBtn.addEventListener("click", function () {
-    downloadFile("daylight-budget-" + state.place.id + ".json", JSON.stringify({ city: state.place, settings: state.settings, projection: state._lastProj }, null, 2), "application/json");
-    showToast("Exported Schedule JSON");
-  });
-  const rerender = function () { saveSettings(); render(); };
-  ["start", "end"].forEach(function (id) {
-    document.getElementById(id).addEventListener("change", function (e) { if (e.target.value) { state.settings[id] = e.target.value; rerender(); } });
-  });
-  document.getElementById("commute").addEventListener("change", function (e) {
-    state.settings.commute = Math.max(0, Math.min(240, Number(e.target.value) || 0));
-    rerender();
-  });
-  app.querySelectorAll("[data-day]").forEach(function (b) {
-    b.addEventListener("click", function () {
-      const d = Number(b.getAttribute("data-day"));
-      const set = new Set(state.settings.workdays);
-      if (set.has(d)) set.delete(d); else set.add(d);
-      state.settings.workdays = Array.from(set).sort();
-      rerender();
-    });
-  });
-}
-
-async function crossCheck(place, day, t) {
-  const box = document.getElementById("check");
-  try {
-    const r = await data.crossCheck(place, day);
-    if (!box.isConnected) return;
-    if (!r || t.polar) {
-      box.innerHTML = '<h2>Cross-check</h2><p class="muted">sunrise-sunset.org has no regular sunrise for this day here, which matches the polar result above.</p>';
-      return;
+  const colors = ["var(--warn)", "var(--accent)"];
+  places.forEach((p, k) => {
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const day = E.addDays(year + "-01-01", i);
+      pts.push(x(i).toFixed(1) + " " + y(E.dayLengthMinutes(day, p.lat, p.lng)).toFixed(1));
     }
-    const diff = Math.max(Math.abs(r.sunrise - toDate(t.sunrise)), Math.abs(r.sunset - toDate(t.sunset))) / 60000;
-    box.innerHTML = "<h2>Cross-check</h2>" +
-      "<p>sunrise-sunset.org says <b>" + esc(sun.formatClock(r.sunrise, place.timezone)) + "</b> to <b>" + esc(sun.formatClock(r.sunset, place.timezone)) +
-      "</b> (" + esc(sun.formatDuration(r.dayLength)) + ").</p>" +
-      '<p class="' + (diff <= 2 ? "ok" : "muted") + '">' + (diff <= 2 ? "✓ It matches our calculation within " + diff.toFixed(1) + " min." : "Differs by " + diff.toFixed(1) + " min.") + "</p>" +
-      '<p class="muted">Live data from api.sunrise-sunset.org, a free REST API that needs no key.</p>';
-  } catch (e) {
-    if (box.isConnected) box.innerHTML = '<h2>Cross-check</h2><p class="muted">You are offline. The calculation above still works without the internet.</p>';
-  }
-}
-
-function fillCities() {
-  citySelect.innerHTML = state.cities.map(function (c) {
-    return '<option value="' + esc(c.id) + '">' + esc(c.name) + " · " + esc(c.country) + "</option>";
-  }).join("") + '<option value="here" hidden>My location</option>';
-}
-
-function choosePlace(id) {
-  const c = state.cities.find(function (x) { return x.id === id; }) || state.cities[0];
-  state.place = c;
-  citySelect.value = c.id;
-  try { localStorage.setItem(CITY_KEY, c.id); } catch (e) { /* ignore */ }
-  const url = new URL(location.href);
-  url.searchParams.set("city", c.id);
-  history.replaceState(null, "", url);
-  return render();
-}
-
-async function start() {
-  initTheme();
-  if (window.ClayFolksPro && window.ClayFolksProConfig) {
-    const cfg = window.ClayFolksProConfig;
-    pro = window.ClayFolksPro.init({
-      app: cfg.slug, buyAppUrl: cfg.buyAppUrl, buyAllUrl: cfg.buyAllUrl,
-      freeLabel: "Free · today's light",
-      onChange: function () { if (state.place) render(); }
-    });
-  }
-  document.addEventListener("click", function (e) {
-    const el = e.target.closest && e.target.closest("[data-cf-locked]");
-    if (el && !isPro()) { e.preventDefault(); e.stopPropagation(); unlock(el.getAttribute("data-cf-feature") || "This"); }
-  }, true);
-  document.addEventListener("keydown", function (e) {
-    if (e.key !== "Enter" && e.key !== " ") return;
-    const el = e.target.closest && e.target.closest('[data-cf-locked][role="button"]');
-    if (el && !isPro()) { e.preventDefault(); unlock(el.getAttribute("data-cf-feature") || "This"); }
+    s += '<path d="M ' + pts.join(" L ") + '" fill="none" stroke="' + colors[k] + '" stroke-width="2"' + (k ? ' stroke-dasharray="5 3"' : "") + "/>";
   });
-  const m = await data.detectMode();
-  modeBadge.textContent = m === "api" ? "● Live REST API" : "● Offline JSON";
-  modeBadge.className = "mode " + m;
-  const r = await Promise.all([data.cities(), data.events(), data.tips()]);
-  state.cities = r[0]; state.events = r[1]; state.tips = r[2];
-  fillCities();
-  citySelect.addEventListener("change", function () { choosePlace(citySelect.value); });
-  document.getElementById("locate").addEventListener("click", function () {
-    if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition(function (pos) {
-      state.place = {
-        id: "here", name: "My location", country: "",
-        lat: Math.round(pos.coords.latitude * 1000) / 1000, lng: Math.round(pos.coords.longitude * 1000) / 1000,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
-      };
-      citySelect.value = "here";
-      render();
-    });
-  });
-  let saved = null;
-  try { saved = localStorage.getItem(CITY_KEY); } catch (e) { saved = null; }
-  const fromUrl = new URLSearchParams(location.search).get("city");
-  await choosePlace(fromUrl || saved || "washington-d-c");
+  const di = Math.round((Date.parse(state.day + "T00:00:00Z") - Date.UTC(year, 0, 1)) / 86400000);
+  if (di >= 0 && di < n) s += '<line x1="' + x(di).toFixed(1) + '" x2="' + x(di).toFixed(1) + '" y1="' + padT + '" y2="' + (H - padB) + '" stroke="var(--muted)" stroke-dasharray="2 3"/>';
+  s += "</svg>";
+  return s;
 }
 
-start().catch(function (err) {
-  console.error(err);
-  app.innerHTML = '<p class="loading">Something went wrong. Please refresh the page.</p>';
+/* ---------------- views ---------------- */
+
+function twilightRows(e) {
+  const rows = [
+    ["Astronomical dawn", e.astroDawn, "Sun 18° below horizon; sky fully dark before"],
+    ["Nautical dawn", e.nauticalDawn, "Sun 12° below horizon; horizon becomes visible"],
+    ["Blue hour (morning)", e.civilDawn, "Civil dawn, sun 6° below horizon"],
+    ["Blue hour ends / golden begins", e.blueMorningStart, "Sun 4° below horizon"],
+    ["Sunrise", e.sunrise, "Upper limb on horizon, refraction included"],
+    ["Golden hour ends (morning)", e.goldenMorningEnd, "Sun 6° above horizon"],
+    ["Solar noon", e.solarNoon, "Sun crosses the meridian; elevation " + e.noonElevation.toFixed(1) + "°"],
+    ["Golden hour begins (evening)", e.goldenEveningStart, "Sun 6° above horizon"],
+    ["Sunset", e.sunset, "Upper limb on horizon"],
+    ["Golden ends / blue begins", e.blueEveningEnd, "Sun 4° below horizon"],
+    ["Blue hour ends (evening)", e.civilDusk, "Civil dusk, sun 6° below horizon"],
+    ["Nautical dusk", e.nauticalDusk, "Sun 12° below horizon"],
+    ["Astronomical dusk", e.astroDusk, "Sun 18° below horizon; full darkness after"],
+  ];
+  return rows.map(([a, b, c]) => "<tr><td>" + a + '</td><td class="mono">' + esc(fm(b)) + '</td><td class="small muted">' + esc(c) + "</td></tr>").join("");
+}
+
+function viewEphemeris() {
+  const p = state.place;
+  const e = E.ephemeris(state.day, p.lat, p.lng, p.timezone);
+  const year = +state.day.slice(0, 4);
+  const sol = E.solstices(year, p.lat, p.lng);
+  const prev = E.dayLengthMinutes(E.addDays(state.day, -1), p.lat, p.lng);
+  const polar = e.polar === "day" ? "Midnight sun (sun does not set)" : e.polar === "night" ? "Polar night (sun does not rise)" : "";
+  return '<div class="view">' + locationPanel() +
+    '<div class="kpis">' +
+    '<div class="kpi"><div class="k">Sunrise</div><div class="v">' + esc(fm(e.sunrise)) + '</div><div class="n">' + (polar || "upper limb on horizon") + "</div></div>" +
+    '<div class="kpi"><div class="k">Sunset</div><div class="v">' + esc(fm(e.sunset)) + '</div><div class="n">solar noon ' + esc(fm(e.solarNoon)) + "</div></div>" +
+    '<div class="kpi"><div class="k">Day length</div><div class="v accent">' + E.formatDuration(e.dayLength) + '</div><div class="n">' + E.formatDelta(e.dayLength - prev) + " vs. previous day</div></div>" +
+    '<div class="kpi"><div class="k">vs. summer solstice</div><div class="v">' + E.formatDelta(e.dayLength - sol.summer.len) + '</div><div class="n">' + esc(sol.summer.day) + " · " + E.formatDuration(sol.summer.len) + "</div></div>" +
+    '<div class="kpi"><div class="k">vs. winter solstice</div><div class="v">' + E.formatDelta(e.dayLength - sol.winter.len) + '</div><div class="n">' + esc(sol.winter.day) + " · " + E.formatDuration(sol.winter.len) + "</div></div>" +
+    '<div class="kpi"><div class="k">Noon elevation</div><div class="v">' + e.noonElevation.toFixed(1) + '°</div><div class="n">declination ' + e.declination.toFixed(2) + "°</div></div>" +
+    "</div>" +
+    '<div class="cols c-side-r"><section class="panel"><header><h2>24-hour solar arc · ' + esc(placeName(p)) + '</h2><span class="spacer"></span><span class="sub">' + esc(state.day) + '</span></header><div class="body tight" style="padding:6px">' + arcSvg(p, state.day) + '</div>' +
+    '<div class="legend"><span><i style="background:rgba(217,164,65,.6)"></i>Golden hour (−4° to 6°)</span><span><i style="background:rgba(76,141,255,.6)"></i>Blue hour (−6° to −4°)</span><span><i style="background:rgba(120,130,160,.5)"></i>Twilight (−18° to −6°)</span></div><p class="swipe-hint">Swipe sideways to see the full 24-hour arc.</p></section>' +
+    '<section class="panel"><header><h2>Solar parameters</h2></header><div class="body"><dl class="kv">' +
+    "<dt>Equation of time</dt><dd>" + (e.equationOfTime >= 0 ? "+" : "") + e.equationOfTime.toFixed(2) + " min</dd>" +
+    "<dt>Solar declination</dt><dd>" + e.declination.toFixed(2) + "°</dd>" +
+    "<dt>UTC offset</dt><dd>" + (e.utcOffset >= 0 ? "+" : "−") + E.formatDuration(Math.abs(e.utcOffset)).replace(" h ", ":").replace(" min", "") + "</dd>" +
+    "<dt>Sun above 10°</dt><dd>" + E.hoursAbove(state.day, p.lat, p.lng, 10).toFixed(2) + " h</dd>" +
+    "<dt>Civil daylight</dt><dd>" + (e.civilDawn != null && e.civilDusk != null ? E.formatDuration(e.civilDusk - e.civilDawn) : "—") + "</dd>" +
+    "<dt>Coordinates</dt><dd>" + esc(coordText(p)) + "</dd></dl>" +
+    '<p class="small muted" style="margin-top:8px">Times use the NOAA solar position algorithm with the IANA time zone rules for the selected date, including daylight saving time.</p></div></section></div>' +
+    '<section class="panel"><header><h2>Twilight, golden hour &amp; blue hour</h2><span class="spacer"></span><span class="sub">' + esc(state.day) + '</span></header><div class="table-wrap" style="max-height:none"><table class="grid"><thead><tr><th>Event</th><th>Local time</th><th>Definition</th></tr></thead><tbody>' + twilightRows(e) + "</tbody></table></div></section></div>";
+}
+
+function viewYear() {
+  const p = state.place;
+  const year = +state.day.slice(0, 4);
+  const compare = isPro() && state.placeB;
+  const places = compare ? [p, state.placeB] : [p];
+  const sol = E.solstices(year, p.lat, p.lng);
+  const curve = E.yearCurve(year, p.lat, p.lng, p.timezone);
+  const total = curve.reduce((s, e) => s + e.dayLength, 0) / 60;
+  // monthly summary
+  const months = [];
+  for (let m = 0; m < 12; m++) {
+    const rows = curve.filter((e) => +e.day.slice(5, 7) === m + 1);
+    const avg = rows.reduce((s, e) => s + e.dayLength, 0) / rows.length;
+    const b = compare ? rows.reduce((s, e) => s + E.dayLengthMinutes(e.day, state.placeB.lat, state.placeB.lng), 0) / rows.length : null;
+    months.push({ m, avg, b, first: rows[0], mid: rows[Math.floor(rows.length / 2)] });
+  }
+  const names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  return '<div class="view">' + locationPanel() +
+    '<div class="kpis"><div class="kpi"><div class="k">Longest day ' + year + '</div><div class="v">' + E.formatDuration(sol.summer.len) + '</div><div class="n">' + esc(sol.summer.day) + "</div></div>" +
+    '<div class="kpi"><div class="k">Shortest day ' + year + '</div><div class="v">' + E.formatDuration(sol.winter.len) + '</div><div class="n">' + esc(sol.winter.day) + "</div></div>" +
+    '<div class="kpi"><div class="k">Seasonal swing</div><div class="v accent">' + E.formatDuration(sol.summer.len - sol.winter.len) + '</div><div class="n">longest minus shortest day</div></div>' +
+    '<div class="kpi"><div class="k">Annual daylight</div><div class="v">' + Math.round(total).toLocaleString() + ' h</div><div class="n">sum of daily day lengths</div></div></div>' +
+    '<section class="panel"><header><h2>Annual daylight curve · ' + year + '</h2><span class="spacer"></span>' +
+    (isPro() ? placeControls("B") : '<button class="small" type="button" data-unlock="City comparison">Compare a second city <span class="tag pro">PRO</span></button>') +
+    '</header><div class="body tight" style="padding:6px">' + yearSvg(places, year) + "</div>" +
+    '<div class="legend"><span><i style="background:var(--warn)"></i>' + esc(placeName(p)) + "</span>" + (compare ? '<span><i style="background:var(--accent)"></i>' + esc(placeName(state.placeB)) + "</span>" : "") + '<span class="muted">Dashed vertical line: selected date</span></div></section>' +
+    '<section class="panel"><header><h2>Monthly summary</h2></header><div class="table-wrap" style="max-height:none"><table class="grid"><thead><tr><th>Month</th><th class="num">Average day length</th><th>1st: sunrise</th><th>1st: sunset</th><th>15th: day length</th>' + (compare ? '<th class="num">' + esc(state.placeB.name) + " average</th><th class=\"num\">Difference</th>" : "") + "</tr></thead><tbody>" +
+    months.map((r) => "<tr><td>" + names[r.m] + '</td><td class="num">' + E.formatDuration(r.avg) + '</td><td class="mono">' + esc(fm(r.first.sunrise)) + '</td><td class="mono">' + esc(fm(r.first.sunset)) + "</td><td>" + E.formatDuration(r.mid.dayLength) + "</td>" + (compare ? '<td class="num">' + E.formatDuration(r.b) + '</td><td class="num">' + E.formatDelta(r.avg - r.b) + "</td>" : "") + "</tr>").join("") +
+    "</tbody></table></div></section></div>";
+}
+
+function budgetBlock(p, e) {
+  const b = E.daylightBudget(e, { workStart: clockToMin(state.workStart), workEnd: clockToMin(state.workEnd), commute: +state.commute });
+  return { p, e, b };
+}
+
+function viewPlanner() {
+  const p = state.place;
+  if (!isPro()) {
+    const e = E.ephemeris(state.day, p.lat, p.lng, p.timezone);
+    const b = E.daylightBudget(e, { workStart: 9 * 60, workEnd: 17 * 60, commute: 30 });
+    return '<div class="view">' + locationPanel() +
+      '<div class="kpis"><div class="kpi"><div class="k">Daylight during 09:00–17:00</div><div class="v">' + E.formatDuration(b.duringWork) + '</div><div class="n">standard workday</div></div>' +
+      '<div class="kpi"><div class="k">Daylight outside work</div><div class="v accent">' + E.formatDuration(b.outdoorWindow) + '</div><div class="n">before 09:00 + after 17:00</div></div></div>' +
+      '<div class="lockbox"><strong>Daylight planning and city comparison are Pro workflows</strong><p>Pro adds custom work or school hours, commute daylight, photography windows (golden and blue hour), solar-energy hours, and side-by-side comparison of two cities.</p><button class="primary" type="button" data-unlock="The daylight planner">Unlock Pro</button></div></div>';
+  }
+  const B = state.placeB || allPlaces()[1];
+  const rows = [p, B].map((pl) => budgetBlock(pl, E.ephemeris(state.day, pl.lat, pl.lng, pl.timezone)));
+  const metrics = [
+    ["Day length", (r) => E.formatDuration(r.e.dayLength)],
+    ["Sunrise / sunset", (r) => fm(r.e.sunrise) + " / " + fm(r.e.sunset)],
+    ["Civil dawn / dusk", (r) => fm(r.e.civilDawn) + " / " + fm(r.e.civilDusk)],
+    ["Daylight during schedule", (r) => E.formatDuration(r.b.duringWork)],
+    ["Daylight before schedule (outdoor)", (r) => E.formatDuration(r.b.beforeWork)],
+    ["Daylight after schedule (outdoor)", (r) => E.formatDuration(r.b.afterWork)],
+    ["Morning commute in daylight", (r) => E.formatDuration(r.b.morningCommuteLight) + " of " + state.commute + " min"],
+    ["Evening commute in daylight", (r) => E.formatDuration(r.b.eveningCommuteLight) + " of " + state.commute + " min"],
+    ["Morning golden hour", (r) => fm(r.e.sunrise) + " – " + fm(r.e.goldenMorningEnd)],
+    ["Evening golden hour", (r) => fm(r.e.goldenEveningStart) + " – " + fm(r.e.sunset)],
+    ["Evening blue hour", (r) => fm(r.e.blueEveningEnd) + " – " + fm(r.e.civilDusk)],
+    ["Sun above 10° (solar-energy hours)", (r) => E.hoursAbove(state.day, r.p.lat, r.p.lng, 10).toFixed(2) + " h"],
+    ["Noon elevation", (r) => r.e.noonElevation.toFixed(1) + "°"],
+  ];
+  return '<div class="view">' + locationPanel() +
+    '<section class="panel"><header><h2>Schedule</h2><span class="spacer"></span>' + placeControls("B") + '</header><div class="body toolbar">' +
+    '<label class="inline">Start <input type="time" id="workStart" value="' + esc(state.workStart) + '"></label>' +
+    '<label class="inline">End <input type="time" id="workEnd" value="' + esc(state.workEnd) + '"></label>' +
+    '<label class="inline">Commute (min) <input type="number" id="commute" min="0" max="240" value="' + esc(state.commute) + '" style="width:70px"></label>' +
+    '<span class="sub muted">Used for outdoor, commute, photography and energy budgets.</span></div></section>' +
+    '<section class="panel"><header><h2>Side-by-side daylight budget · ' + esc(state.day) + '</h2></header><div class="table-wrap" style="max-height:none"><table class="grid"><thead><tr><th>Metric</th><th>' + esc(placeName(p)) + "</th><th>" + esc(placeName(B)) + "</th></tr></thead><tbody>" +
+    metrics.map(([label, fn]) => "<tr><td>" + label + "</td><td>" + esc(fn(rows[0])) + "</td><td>" + esc(fn(rows[1])) + "</td></tr>").join("") +
+    "</tbody></table></div></section>" +
+    '<section class="panel"><header><h2>Solar arcs compared</h2></header><div class="body cols c-2"><figure><figcaption class="small muted">' + esc(placeName(p)) + "</figcaption>" + arcSvg(p, state.day) + '</figure><figure><figcaption class="small muted">' + esc(placeName(B)) + "</figcaption>" + arcSvg(B, state.day) + "</figure></div></section></div>";
+}
+
+function tableDays() {
+  if (state.tableMode === "year") {
+    const year = +state.day.slice(0, 4);
+    return Array.from({ length: E.daysInYear(year) }, (_, i) => E.addDays(year + "-01-01", i));
+  }
+  const ym = state.day.slice(0, 7);
+  const n = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
+  return Array.from({ length: n }, (_, i) => ym + "-" + String(i + 1).padStart(2, "0"));
+}
+
+function viewTable() {
+  const p = state.place;
+  const days = tableDays();
+  const rows = days.map((d) => E.ephemeris(d, p.lat, p.lng, p.timezone));
+  return '<div class="view">' + locationPanel() + '<section class="panel"><header><h2>Ephemeris table · ' + esc(placeName(p)) + '</h2><div class="seg"><button class="small" type="button" data-table="month" aria-pressed="' + (state.tableMode === "month") + '">Month</button><button class="small" type="button" data-table="year" aria-pressed="' + (state.tableMode === "year") + '">Year' + (isPro() ? "" : ' <span class="tag pro">PRO</span>') + '</button></div><span class="spacer"></span><span class="sub">' + rows.length + " days</span></header>" +
+    '<div class="table-wrap" style="max-height:620px"><table class="grid"><thead><tr><th>Date</th><th>Astro dawn</th><th>Civil dawn</th><th>Sunrise</th><th>Golden AM end</th><th>Solar noon</th><th>Golden PM start</th><th>Sunset</th><th>Civil dusk</th><th>Astro dusk</th><th class="num">Day length</th><th class="num">Noon elev.</th></tr></thead><tbody>' +
+    rows.map((e) => '<tr' + (e.day === state.day ? ' class="sel"' : "") + '><td class="mono">' + e.day + '</td><td class="mono">' + esc(fm(e.astroDawn)) + '</td><td class="mono">' + esc(fm(e.civilDawn)) + '</td><td class="mono">' + esc(fm(e.sunrise)) + '</td><td class="mono">' + esc(fm(e.goldenMorningEnd)) + '</td><td class="mono">' + esc(fm(e.solarNoon)) + '</td><td class="mono">' + esc(fm(e.goldenEveningStart)) + '</td><td class="mono">' + esc(fm(e.sunset)) + '</td><td class="mono">' + esc(fm(e.civilDusk)) + '</td><td class="mono">' + esc(fm(e.astroDusk)) + '</td><td class="num">' + E.formatDuration(e.dayLength) + '</td><td class="num">' + e.noonElevation.toFixed(1) + "°</td></tr>").join("") +
+    "</tbody></table></div></section></div>";
+}
+
+function exportDays() {
+  if (state.exportRange === "year") { const y = +state.day.slice(0, 4); return Array.from({ length: E.daysInYear(y) }, (_, i) => E.addDays(y + "-01-01", i)); }
+  if (state.exportRange === "day") return [state.day];
+  const ym = state.day.slice(0, 7);
+  const n = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
+  return Array.from({ length: n }, (_, i) => ym + "-" + String(i + 1).padStart(2, "0"));
+}
+
+function viewExport() {
+  const p = state.place;
+  const rows = exportDays().map((d) => E.ephemeris(d, p.lat, p.lng, p.timezone));
+  return '<div class="view"><div class="cols c-2"><section class="panel"><header><h2>Ephemeris export · ' + esc(placeName(p)) + '</h2><span class="spacer"></span>' + (isPro() ? "" : '<span class="tag pro">PRO</span>') + '</header><div class="body stack">' +
+    '<div class="toolbar"><label class="inline">Range <select id="export-range"><option value="day"' + (state.exportRange === "day" ? " selected" : "") + ">Selected day</option><option value=\"month\"" + (state.exportRange === "month" ? " selected" : "") + ">Selected month</option><option value=\"year\"" + (state.exportRange === "year" ? " selected" : "") + ">Full year</option></select></label>" +
+    '<label class="inline"><input type="checkbox" id="export-golden"' + (state.exportGolden ? " checked" : "") + "> Include golden-hour events in calendar</label><span class=\"sub muted\">" + rows.length + " days</span></div>" +
+    '<div class="export-grid"><div class="export-item"><strong>Calendar (.ics)</strong><p class="small muted">Sunrise and sunset events (optionally golden hour) for import into calendar apps.</p><button class="primary" type="button" data-export="ics">Export ICS</button></div>' +
+    '<div class="export-item"><strong>CSV spreadsheet</strong><p class="small muted">All events, day length, noon elevation, declination and equation of time.</p><button type="button" data-export="csv">Export CSV</button></div>' +
+    '<div class="export-item"><strong>JSON data</strong><p class="small muted">Structured ephemeris records.</p><button type="button" data-export="json">Export JSON</button></div>' +
+    '<div class="export-item"><strong>Printable ephemeris</strong><p class="small muted">Print or save as PDF.</p><button type="button" data-export="print">Print</button></div></div>' +
+    (isPro() ? "" : '<div class="notice pro">Exports are a Pro workflow. The preview shows the CSV format.</div>') + "</div></section>" +
+    '<section class="panel"><header><h2>CSV preview</h2></header><div class="body"><pre class="preview">' + esc(E.exportCsv(placeName(p), rows.slice(0, 7))) + "</pre></div></section></div></div>";
+}
+
+function render() {
+  $("#main").innerHTML = { ephemeris: viewEphemeris, year: viewYear, planner: viewPlanner, table: viewTable, export: viewExport }[state.view]();
+  $$(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.view === state.view)));
+  $("#status-left").textContent = "NOAA solar position algorithm · " + placeName(state.place) + " · " + state.day + " · " + (isPro() ? "Pro license active" : "Free tier");
+}
+function go(v) {
+  state.view = VIEWS.includes(v) ? v : "ephemeris";
+  if (location.hash.slice(1) !== state.view) history.replaceState(null, "", "#" + state.view);
+  render();
+  $("#main").scrollTop = 0;
+}
+function setTheme(theme) {
+  document.documentElement.setAttribute("data-theme", theme);
+  $("#theme-toggle").textContent = theme === "dark" ? "Light" : "Dark";
+  try { localStorage.setItem(LS.theme, theme); } catch {}
+}
+function persistPlace() { save(LS.place, { a: state.place, b: state.placeB }); }
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("button");
+  if (!t) return;
+  if (t.classList.contains("tab")) return go(t.dataset.view);
+  if (t.id === "theme-toggle") return setTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
+  if (t.id === "help-btn") return $("#help").showModal();
+  if (t.hasAttribute("data-close")) return $("#help").close();
+  if (t.dataset.unlock) return requirePro(t.dataset.unlock);
+  if (t.dataset.dayStep) { state.day = E.addDays(state.day, +t.dataset.dayStep); return render(); }
+  if (t.hasAttribute("data-today")) { state.day = localToday(state.place.timezone); return render(); }
+  if (t.hasAttribute("data-locate")) {
+    if (!navigator.geolocation) return toast("Location is not available in this browser");
+    navigator.geolocation.getCurrentPosition((pos) => {
+      state.place = { id: "__custom", name: "My location", lat: +pos.coords.latitude.toFixed(4), lng: +pos.coords.longitude.toFixed(4), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", custom: true };
+      persistPlace(); render();
+    }, () => toast("Location permission was not granted"));
+    return;
+  }
+  if (t.hasAttribute("data-apply-custom")) {
+    const lat = parseFloat($("#clat").value), lng = parseFloat($("#clng").value), tz = $("#ctz").value.trim() || "UTC";
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) return toast("Enter latitude −90…90 and longitude −180…180");
+    try { E.tzOffsetMinutes(new Date(), tz); } catch { return toast("Unknown IANA time zone, e.g. America/New_York"); }
+    state.place = { id: "__custom", name: "Custom location", lat, lng, timezone: tz, custom: true };
+    persistPlace(); render(); return;
+  }
+  if (t.dataset.table) {
+    if (t.dataset.table === "year" && !isPro() && !requirePro("The full-year ephemeris table")) return;
+    state.tableMode = t.dataset.table; return render();
+  }
+  if (t.dataset.export) {
+    if (!isPro() && !requirePro("Ephemeris export")) return;
+    const p = state.place;
+    const rows = exportDays().map((d) => E.ephemeris(d, p.lat, p.lng, p.timezone));
+    const base = "daylight-" + p.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    if (t.dataset.export === "ics") download(base + ".ics", E.exportIcs(placeName(p), rows, { golden: state.exportGolden }), "text/calendar");
+    if (t.dataset.export === "csv") download(base + ".csv", E.exportCsv(placeName(p), rows), "text/csv");
+    if (t.dataset.export === "json") download(base + ".json", E.exportJson(placeName(p), rows), "application/json");
+    if (t.dataset.export === "print") window.print();
+  }
 });
 
-if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+document.addEventListener("change", (e) => {
+  const t = e.target;
+  if (t.dataset.place) {
+    const which = t.dataset.place;
+    if (which === "B" && !isPro()) { requirePro("City comparison"); return render(); }
+    let p;
+    if (t.value === "__custom") {
+      const base = which === "B" ? state.placeB : state.place;
+      p = { id: "__custom", name: "Custom location", lat: base ? base.lat : 0, lng: base ? base.lng : 0, timezone: base ? base.timezone : "UTC", custom: true };
+      if (which === "B") return toast("Custom coordinates for City B: set them as Location first, then compare");
+    } else p = findPlace(t.value);
+    if (!p) return;
+    if (which === "B") state.placeB = p; else state.place = p;
+    persistPlace(); render();
+  }
+  if (t.id === "day" && t.value) { state.day = t.value; render(); }
+  if (t.id === "hour12") { state.hour12 = t.checked; render(); }
+  if (t.id === "workStart") { state.workStart = t.value; render(); }
+  if (t.id === "workEnd") { state.workEnd = t.value; render(); }
+  if (t.id === "commute") { state.commute = Math.max(0, +t.value || 0); render(); }
+  if (t.id === "export-range") { state.exportRange = t.value; render(); }
+  if (t.id === "export-golden") { state.exportGolden = t.checked; }
+});
+
+document.addEventListener("keydown", (e) => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^[1-5]$/.test(e.key)) return go(VIEWS[Number(e.key) - 1]);
+  if (e.key === "?") return $("#help").showModal();
+  if (e.key === "d" || e.key === "D") return setTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
+  if (e.key === "ArrowLeft") { state.day = E.addDays(state.day, -1); render(); }
+  if (e.key === "ArrowRight") { state.day = E.addDays(state.day, 1); render(); }
+  if (e.key === "t" || e.key === "T") { state.day = localToday(state.place.timezone); render(); }
+});
+
+async function start() {
+  let theme = "dark";
+  try { theme = localStorage.getItem(LS.theme) || "dark"; } catch {}
+  setTheme(theme);
+  state.cities = await fetch("data/cities.json").then((r) => r.json());
+  const saved = load(LS.place, null);
+  state.place = (saved && saved.a && (saved.a.custom || findPlace(saved.a.id))) || state.cities.find((c) => /sterling/i.test(c.name)) || state.cities.find((c) => /washington/i.test(c.name)) || state.cities[0];
+  if (saved && saved.a && saved.a.custom) state.place = saved.a;
+  state.placeB = (saved && saved.b) || state.cities.find((c) => /london/i.test(c.name)) || state.cities[1];
+  state.day = localToday(state.place.timezone);
+  if (window.ClayFolksPro && window.ClayFolksProConfig) {
+    const cfg = window.ClayFolksProConfig;
+    state.pro = window.ClayFolksPro.init({ app: cfg.slug, buyAppUrl: cfg.buyAppUrl, buyAllUrl: cfg.buyAllUrl, mount: "#pro-slot", freeLabel: "Free tier · ephemeris for " + state.cities.length + " cities", onChange: () => render() });
+  }
+  go(location.hash.slice(1) || "ephemeris");
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 }
+start().catch((err) => { $("#main").innerHTML = '<div class="view"><p>Could not load: ' + esc(err.message) + "</p></div>"; });

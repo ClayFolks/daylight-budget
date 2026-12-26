@@ -1,5 +1,5 @@
 /* Daylight Budget service worker: app shell cache-first, data network-first. */
-const VERSION = "daylight-v3-ephemeris";
+const VERSION = "daylight-v3-ephemeris-2";
 const SHELL = [
   "./",
   "index.html",
